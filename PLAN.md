@@ -1,3 +1,12 @@
 # Plan
 
-- [ ] Integrate new workflow skill format
+- [ ] Integrate the new workflow skill format.
+- [ ] Remove the "Install Provisioning Profile" step from `.github/workflows/macos-release.yml`.
+- [ ] Remove the `rm -f .../Dashi.provisionprofile` cleanup line from the release workflow.
+- [ ] Remove the `provisioningProfiles` dictionary from `Dashi/Configuration/ExportOptions.plist` while keeping `signingStyle` set to `manual`.
+- [ ] Tag a release and verify that archiving, export, and notarization succeed without a provisioning profile.
+- [ ] Verify that the app launches from the release DMG.
+- [ ] Verify that Sparkle updates the previous version.
+- [ ] Delete the `DASHI_PROVISIONING_PROFILE` GitHub secret after the release checks pass.
+- [ ] Optionally delete the Dashi provisioning profile in the Apple Developer portal.
+- [ ] Optionally migrate to the shared `macos-releases/templates/release.yml` with secrets synced from `macos-secrets`.
