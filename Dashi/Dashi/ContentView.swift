@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UniformTypeIdentifiers
 
 struct ContentView: View {
@@ -6,12 +7,14 @@ struct ContentView: View {
     @State private var filter: String? = "all"
     @State private var search = ""
     @State private var ordering = CardOrder.recent
+    @State private var now = Date.now
 
     private enum CardOrder: String, CaseIterable {
         case recent = "Most recent", status = "Status", due = "Due"
     }
     private var visible: [DashboardItem] {
         store.items.filter { item in
+            guard item.isArchived == (filter == "archived") else { return false }
             let matches: Bool
             if let kind = PackageKind.allCases.first(where: { $0.rawValue == filter }) { matches = item.kind == kind }
             else if let source = store.sources.first(where: { $0.id.uuidString == filter }) { matches = item.id == source.path || item.id.hasPrefix(source.path + "/") }
@@ -19,8 +22,8 @@ struct ContentView: View {
             return matches && (search.isEmpty || "\(item.name) \(item.packageID)".localizedCaseInsensitiveContains(search))
         }.sorted { lhs, rhs in
             if ordering == .due {
-                let left = lhs.elapsedRatio() ?? -1, right = rhs.elapsedRatio() ?? -1
-                if left != right { return left > right }
+                let left = lhs.dueRank(now: now), right = rhs.dueRank(now: now)
+                if left != right { return left < right }
             }
             if ordering == .status {
                 if lhs.statusRank != rhs.statusRank { return lhs.statusRank < rhs.statusRank }
@@ -34,15 +37,18 @@ struct ContentView: View {
         }
     }
     private func badgeCount(for kind: PackageKind) -> Int {
-        let items = store.items.filter { $0.kind == kind }
+        let items = store.items.filter { $0.kind == kind && !$0.isArchived }
         guard kind == .coach else { return items.count }
-        let overdue = items.filter { $0.dueState() == .overdue }.count
+        let overdue = items.filter { $0.dueState(now: now) == .overdue }.count
         return overdue > 0 ? overdue : items.count
     }
     var body: some View {
         NavigationSplitView {
             List(selection: $filter) {
                 Label("Overview", systemImage: "square.grid.2x2").tag("all")
+                if filter == "archived" || store.items.contains(where: { $0.isArchived }) {
+                    Label("Archived", systemImage: "archivebox").tag("archived")
+                }
                 Section("Types") {
                     ForEach(PackageKind.allCases, id: \.self) { kind in
                         Label(kind.pluralName, systemImage: kind.symbol)
@@ -83,7 +89,7 @@ struct ContentView: View {
                                     .frame(maxWidth: .infinity, minHeight: 250)
                             } else {
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260, maximum: 440), spacing: 16)], alignment: .leading, spacing: 16) {
-                                    ForEach(visible) { item in StatusCard(item: item) }
+                                    ForEach(visible) { item in StatusCard(item: item, now: now) }
                                 }
                             }
                         }.padding(28)
@@ -103,7 +109,12 @@ struct ContentView: View {
         .onChange(of: filter) { _, new in if new == PackageKind.coach.rawValue { ordering = .due } }
         .frame(minWidth: 780, minHeight: 520)
         .alert("Dashi", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) { Button("OK") { store.error = nil } } message: { Text(store.error ?? "") }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            now = .now
+            store.refresh()
+        }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
+        .onChange(of: store.scanning) { _, scanning in if !scanning { now = .now } }
     }
 }
 
@@ -115,38 +126,39 @@ private extension PackageKind {
 
 struct StatusCard: View {
     let item: DashboardItem
+    let now: Date
     @State private var showIssue = false
     private var statusColor: Color {
         if item.stale || !item.diagnostics.isEmpty { return .orange }
         switch item.status {
         case "blocked": return .orange
-        case "completed", "pursued": return .green
-        case "active", "in_progress", "evaluating": return .teal
+        case "completed": return .green
+        case "active": return .teal
         default: return .secondary
         }
     }
     private var statusLabel: String {
         if item.stale { return "Stale" }
-        if !item.diagnostics.isEmpty { return "Unable to read" }
-        return item.status.replacingOccurrences(of: "_", with: " ").capitalized
+        if !item.diagnostics.isEmpty && item.status == "Unavailable" { return "Unable to read" }
+        return item.status.capitalized
     }
     private var dateLabel: String {
-        guard item.lastEvent != nil else { return item.kind == .coach ? "Last session" : "State updated" }
-        return item.kind == .coach ? "Last session" : "Last run"
+        if item.lastEvent == nil { return "State updated" }
+        if item.lastEvent == item.lastRun, let outcome = item.outcome { return "Last run · \(outcome)" }
+        return "Last completion"
     }
-    private func dueChip(_ due: DueState, ratio: Double) -> some View {
-        let color: Color = due == .overdue ? .orange : due == .dueSoon ? .yellow : .green
-        let detail = due == .overdue && ratio.isFinite ? String(format: "%.1f× cadence", ratio) : nil
-        return Text([due.label, detail].compactMap { $0 }.joined(separator: " · "))
+    private func dueChip(_ due: DueState) -> some View {
+        let color: Color = switch due {
+        case .overdue: .orange
+        case .due: .yellow
+        case .met: .green
+        }
+        return Text(due.label)
             .font(.caption.weight(.semibold)).lineLimit(1)
             .padding(.horizontal, 9).padding(.vertical, 5)
             .foregroundStyle(color)
             .background(color.opacity(0.12), in: Capsule())
-            .help(ratio.isFinite ? "\(Int(ratio * 100))% of the target cadence has passed since the last session." : "No session recorded yet.")
-    }
-    private var lastRunAge: String? {
-        guard item.kind == .coach, let date = item.lastEvent else { return nil }
-        return date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+            .help("Calendar target in " + (item.cadence?.zone.identifier ?? ""))
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -154,6 +166,11 @@ struct StatusCard: View {
                 Label(item.typeName, systemImage: item.kind?.symbol ?? "exclamationmark.circle")
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
+                if !item.diagnostics.isEmpty {
+                    Button("Show issues", systemImage: "exclamationmark.triangle.fill") { showIssue = true }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.orange)
+                        .help(item.diagnostics.joined(separator: "\n"))
+                }
                 Menu {
                     if let title = item.runPromptTitle, let prompt = item.runPrompt {
                         Button(title) {
@@ -187,19 +204,35 @@ struct StatusCard: View {
                         .font(.caption).foregroundStyle(.orange).lineLimit(1)
                         .accessibilityLabel("Needs attention: \(detail)").help(detail)
                 }
-                if let due = item.dueState() { dueChip(due, ratio: item.elapsedRatio() ?? 0) }
+                if let due = item.dueState(now: now) { dueChip(due) }
+            }
+            if item.summary != "Unavailable" && !item.summary.isEmpty {
+                Text(item.summary).font(.callout).lineLimit(3).help(item.summary)
+            }
+            if !item.blockers.isEmpty {
+                Label(item.blockers.joined(separator: " · "), systemImage: "pause.circle")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    .help(item.blockers.joined(separator: "\n"))
             }
             Divider()
             HStack {
                 Text(dateLabel).foregroundStyle(.secondary)
                 Spacer()
-                if let date = item.kind == .coach ? item.lastEvent : (item.lastEvent ?? item.modified) {
-                    HStack(spacing: 6) {
-                        if let age = lastRunAge { Text(age).foregroundStyle(.secondary) }
-                        Text(date, format: .dateTime.month(.abbreviated).day().year())
-                    }.help("\(dateLabel): \(date.formatted())")
+                if let date = item.lastEvent ?? item.modified {
+                    Text(date, format: .dateTime.month(.abbreviated).day().year())
+                        .help("\(dateLabel): \(date.formatted())")
                 } else { Text("Not recorded").foregroundStyle(.secondary) }
             }.font(.caption)
+            if let outcome = item.outcome, let run = item.lastRun {
+                if run != item.lastEvent {
+                    Text("Last run: \(outcome) · \(run.formatted())").font(.caption).foregroundStyle(.secondary)
+                } else if let completed = item.lastCompleted, completed != run {
+                    Text("Last completion: \(completed.formatted())").font(.caption).foregroundStyle(.secondary)
+                }
+                if let success = item.lastSuccess, success != run {
+                    Text("Last success: \(success.formatted())").font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -208,7 +241,7 @@ struct StatusCard: View {
         .accessibilityElement(children: .contain)
         .popover(isPresented: $showIssue) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Unable to read current status").font(.headline)
+                Text("Work item issues").font(.headline)
                 if item.stale { Text("Showing the last readable status.") }
                 ForEach(item.diagnostics, id: \.self) { Text($0) }
             }.padding().frame(width: 320).textSelection(.enabled)

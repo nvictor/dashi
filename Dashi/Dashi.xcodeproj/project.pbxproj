@@ -6,6 +6,9 @@
 	objectVersion = 77;
 	objects = {
 
+AA0000000000000000000004 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/jpsim/Yams.git"; requirement = {kind = exactVersion; version = 6.2.2; }; };
+AA0000000000000000000005 = {isa = XCSwiftPackageProductDependency; package = AA0000000000000000000004; productName = Yams; };
+AA0000000000000000000006 = {isa = PBXBuildFile; productRef = AA0000000000000000000005; };
 AA0000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/sparkle-project/Sparkle"; requirement = {kind = exactVersion; version = 2.9.1; }; };
 AA0000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = AA0000000000000000000001; productName = Sparkle; };
 AA0000000000000000000003 = {isa = PBXBuildFile; productRef = AA0000000000000000000002; };
@@ -37,6 +40,7 @@ AA0000000000000000000019 = {isa = PBXContainerItemProxy; containerPortal = 570A4
 			buildActionMask = 2147483647;
 			files = (
                 AA0000000000000000000003,
+                AA0000000000000000000006,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -82,6 +86,7 @@ AA0000000000000000000019 = {isa = PBXContainerItemProxy; containerPortal = 570A4
 			name = Dashi;
 			packageProductDependencies = (
                 AA0000000000000000000002 /* Sparkle */,
+                AA0000000000000000000005 /* Yams */,
 			);
 			productName = Dashi;
 			productReference = 570A4EA7304B91F1001A67CA /* Dashi.app */;
@@ -112,7 +117,7 @@ AA0000000000000000000019 = {isa = PBXContainerItemProxy; containerPortal = 570A4
 			mainGroup = 570A4E9E304B91F1001A67CA;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
-            packageReferences = (AA0000000000000000000001);
+            packageReferences = (AA0000000000000000000001, AA0000000000000000000004);
 			productRefGroup = 570A4EA8304B91F1001A67CA /* Products */;
 			projectDirPath = "";
 			projectRoot = "";

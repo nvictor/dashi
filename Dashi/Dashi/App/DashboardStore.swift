@@ -95,7 +95,11 @@ final class DashboardStore: ObservableObject {
     private func refreshChanged() {
         let paths = pendingPaths; pendingPaths = []
         let full = needsFullScan; needsFullScan = false
-        // New manifests, removals, and directory events can change discovery membership.
+        // A changed SKILL.md can add or remove a work item or change which nested folders we scan.
+        if paths.contains(where: { URL(fileURLWithPath: $0).lastPathComponent.lowercased() == "skill.md" }) {
+            refresh()
+            return
+        }
         let folders = items.filter { item in paths.contains { path in
             [item.stateURL?.path, item.definitionURL?.path].compactMap { $0 }.contains(path)
         }}.map(\.folder)
@@ -122,7 +126,10 @@ final class DashboardStore: ObservableObject {
                 issue.diagnostics = [source.problem!]; merged.append(issue)
                 for var old in items where old.id.hasPrefix(source.path + "/") { old.stale = true; old.diagnostics = [source.problem!]; merged.append(old) }
             }
-            items = merged; scanning = false
+            // A disconnected source can overlap another source that is still readable.
+            var seen = Set<String>()
+            items = merged.filter { seen.insert($0.id).inserted }
+            scanning = false
             if refreshAgain { refreshAgain = false; refresh() }
         }
     }
