@@ -49,14 +49,14 @@ struct WorkCadence: Sendable {
     }
 
     /// Deadlines read in the item's own time zone, like the due state itself.
-    func deadlineLabel(at now: Date) -> String? {
+    func deadlineLabel(at now: Date, short: Bool = false) -> String? {
         var style = Date.FormatStyle.dateTime
         style.timeZone = zone
         func day(_ date: Date) -> String {
-            date.formatted(abs(date.timeIntervalSince(now)) < 7 * 86_400 ? style.weekday(.wide) : style.month(.abbreviated).day())
+            date.formatted(abs(date.timeIntervalSince(now)) < 7 * 86_400 ? style.weekday(short ? .abbreviated : .wide) : style.month(.abbreviated).day())
         }
         switch state(at: now) {
-        case .overdue: return overdueSince(now: now).map { "Overdue since " + day($0) }
+        case .overdue: return overdueSince(now: now).map { (short ? "Late since " : "Overdue since ") + day($0) }
         case .due:
             guard let end = currentPeriod(at: now)?.end else { return nil }
             let last = end.addingTimeInterval(-1)

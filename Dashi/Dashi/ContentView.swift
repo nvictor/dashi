@@ -16,7 +16,11 @@ struct ContentView: View {
     @State private var now = Date.now
     @FocusState private var focusedID: String?
 
-    private static let cardWidth: CGFloat = 250
+    @AppStorage(AppFont.familyKey) private var fontFamily = ""
+    @AppStorage(AppFont.sizeKey) private var fontSize = AppFont.defaultSize
+    @AppStorage(AppFont.weightKey) private var fontWeight = TextWeight.regular
+    private var appFont: AppFont { AppFont(family: fontFamily, size: fontSize, weight: fontWeight) }
+    private var cardWidth: CGFloat { 250 * appFont.layoutScale }
     private static let spacing: CGFloat = 12
 
     private var query: DashboardQuery {
@@ -41,11 +45,11 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            sidebar.navigationSplitViewColumnWidth(min: 170, ideal: 200)
+            sidebar.navigationSplitViewColumnWidth(min: 170, ideal: 200 * appFont.layoutScale)
         } detail: {
-            detail
+            detail.appFont(.body)
                 // One full card stays visible beside the inspector.
-                .frame(minWidth: Self.cardWidth + 48)
+                .frame(minWidth: cardWidth + 48)
                 .navigationTitle(title)
                 .searchable(text: $search, prompt: "Find an item")
                 .toolbar { toolbar }
@@ -53,10 +57,12 @@ struct ContentView: View {
                     if let item = selectedItem {
                         ItemInspector(item: item, now: now) { selectedID = nil }
                             .id(item.id)
+                            .appFont(.body)
                             .inspectorColumnWidth(min: 260, ideal: 300, max: 480)
                     }
                 }
         }
+        .environment(\.appFont, appFont)
         .dropDestination(for: URL.self) { urls, _ in store.add(urls); return !urls.isEmpty }
         .onChange(of: selection) { selectedID = nil }
         .onChange(of: store.sources.map(\.id)) { _, ids in
@@ -74,14 +80,14 @@ struct ContentView: View {
 
     private var sidebar: some View {
         List(selection: Binding(get: { selection }, set: { if let value = $0 { selection = value } })) {
-            Label("Overview", systemImage: "square.grid.2x2").badge(count(.overview)).tag(DashboardSelection.overview)
-            Label("Needs Attention", systemImage: "exclamationmark.circle").listItemTint(.orange).badge(count(.needsAttention)).tag(DashboardSelection.needsAttention)
-            Label("Due", systemImage: "calendar").badge(count(.due)).tag(DashboardSelection.due)
-            Label("In Progress", systemImage: "circle.lefthalf.filled").badge(count(.inProgress)).tag(DashboardSelection.inProgress)
-            Label("Archived", systemImage: "archivebox").badge(count(.archived)).tag(DashboardSelection.archived)
+            Label("Overview", systemImage: "square.grid.2x2").appFont(.body).badge(count(.overview)).tag(DashboardSelection.overview)
+            Label("Needs Attention", systemImage: "exclamationmark.circle").appFont(.body).listItemTint(.orange).badge(count(.needsAttention)).tag(DashboardSelection.needsAttention)
+            Label("Due", systemImage: "calendar").appFont(.body).badge(count(.due)).tag(DashboardSelection.due)
+            Label("In Progress", systemImage: "circle.lefthalf.filled").appFont(.body).badge(count(.inProgress)).tag(DashboardSelection.inProgress)
+            Label("Archived", systemImage: "archivebox").appFont(.body).badge(count(.archived)).tag(DashboardSelection.archived)
             Section("Sources") {
                 ForEach(store.sources) { source in
-                    Label(URL(fileURLWithPath: source.path).lastPathComponent, systemImage: source.problem == nil ? "folder" : "folder.badge.questionmark")
+                    Label(URL(fileURLWithPath: source.path).lastPathComponent, systemImage: source.problem == nil ? "folder" : "folder.badge.questionmark").appFont(.body)
                         .help(source.problem.map { "\(source.path)\n\($0)" } ?? source.path)
                         .badge(count(.source(source.id), sourcePath: source.path))
                         .tag(DashboardSelection.source(source.id))
@@ -139,7 +145,7 @@ struct ContentView: View {
         section.kind != .finished || finishedExpanded || !search.isEmpty
     }
 
-    private var columns: Int { max(1, Int((gridWidth + Self.spacing) / (Self.cardWidth + Self.spacing))) }
+    private var columns: Int { max(1, Int((gridWidth + Self.spacing) / (cardWidth + Self.spacing))) }
 
     private func grid(_ sections: [DashboardSection]) -> some View {
         ScrollViewReader { proxy in
@@ -149,7 +155,7 @@ struct ContentView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             header(section)
                             if isExpanded(section) {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cardWidth, maximum: 440), spacing: Self.spacing)], alignment: .leading, spacing: Self.spacing) {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: cardWidth, maximum: 440 * appFont.layoutScale), spacing: Self.spacing)], alignment: .leading, spacing: Self.spacing) {
                                     ForEach(section.items) { item in card(item, in: sections, proxy: proxy) }
                                 }
                             }
@@ -165,7 +171,7 @@ struct ContentView: View {
         }
     }
 
-    private var labelWidth: CGFloat { min(250, max(170, gridWidth * 0.34)) }
+    private var labelWidth: CGFloat { min(250 * appFont.layoutScale, max(170, gridWidth * 0.34)) }
 
     private func timeline(_ sections: [DashboardSection]) -> some View {
         VStack(spacing: 0) {
@@ -204,9 +210,9 @@ struct ContentView: View {
         case .finished:
             Button { if search.isEmpty { withAnimation { finishedExpanded.toggle() } } } label: {
                 HStack(spacing: 6) {
-                    Text(section.kind.rawValue).font(.headline)
+                    Text(section.kind.rawValue).appFont(.headline)
                     Text(section.items.count, format: .number).foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").appFont(.caption1, weight: .semibold).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isExpanded(section) ? 90 : 0))
                 }.contentShape(Rectangle())
             }
@@ -216,9 +222,9 @@ struct ContentView: View {
             .accessibilityAddTraits(.isHeader)
         default:
             HStack(spacing: 6) {
-                Text(section.kind.rawValue).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(section.kind.rawValue).appFont(.headline).accessibilityAddTraits(.isHeader)
                 if section.issueCount > 0 {
-                    Text("\(section.issueCount) with issues").font(.callout).foregroundStyle(.secondary)
+                    Text("\(section.issueCount) with issues").appFont(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -294,6 +300,6 @@ struct SourceSettings: View {
             }
             Button("Add Folder…") { store.chooseFolder() }
             Text("Removing a source only removes it from Dashi. Its files remain unchanged.").font(.caption).foregroundStyle(.secondary)
-        }.padding().frame(width: 560, height: 340)
+        }.padding()
     }
 }

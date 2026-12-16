@@ -13,7 +13,7 @@ struct ItemInspector: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 10) {
                         ItemBadge(item: item, now: now, size: 34)
-                        Text(item.name).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text(item.name).appFont(.title3, weight: .semibold).accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button("Close Details", systemImage: "xmark", action: close)
                             .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help("Close details")
@@ -47,18 +47,19 @@ struct ItemInspector: View {
         if let lead = item.attentionReason ?? item.nextAction {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.needsAttention ? "Needs attention" : "Next action").font(.caption.weight(.semibold))
+                    Text(item.needsAttention ? "Needs attention" : "Next action").appFont(.caption1, weight: .semibold)
                         .foregroundStyle(item.tint(now: now) ?? .secondary).accessibilityAddTraits(.isHeader)
-                    Text(lead).font(.headline)
-                    if item.needsAttention, let next = item.nextAction { Text("Then: " + next).font(.callout).foregroundStyle(.secondary) }
+                    Text(lead).appFont(.headline)
+                    if item.needsAttention, let next = item.nextAction { Text("Then: " + next).appFont(.callout).foregroundStyle(.secondary) }
                 }
                 if let prompt = item.prompts.first {
                     Button {
                         prompt.copy()
                         copies += 1
                     } label: {
-                        Label(copied ? "Copied" : prompt.title, systemImage: copied ? "checkmark" : "doc.on.doc").frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                        Label(copied ? "Copied" : prompt.title, systemImage: copied ? "checkmark" : "doc.on.doc")
+                            .appFont(.body).frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent)
                         .task(id: copies) {
                             guard copies > 0 else { return }
                             copied = true
@@ -67,14 +68,14 @@ struct ItemInspector: View {
                         }
                 }
             }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background((item.tint(now: now) ?? .secondary).opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background((item.tint(now: now) ?? .secondary).opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
     private func field(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            Text(title).appFont(.caption1, weight: .semibold).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
             content()
         }
     }
@@ -112,7 +113,7 @@ struct ItemInspector: View {
                     Text(row.value)
                 }.accessibilityElement(children: .combine)
             }
-        }.font(.callout)
+        }.appFont(.callout)
     }
 
     private static let openSections = ["current checkpoint", "verified progress"]
@@ -144,7 +145,7 @@ struct ItemInspector: View {
                     }
                 }
                 if item.hasMoreSupportingFiles {
-                    Text("More files are in the folder.").font(.caption).foregroundStyle(.secondary)
+                    Text("More files are in the folder.").appFont(.caption1).foregroundStyle(.secondary)
                 }
             }
         }
@@ -160,7 +161,7 @@ private struct Disclosure<Content: View>: View {
             VStack(alignment: .leading, spacing: 4) { content }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
         } label: {
-            Text(title).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+            Text(title).appFont(.callout, weight: .medium).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 .onTapGesture { expanded.toggle() }
         }
@@ -185,5 +186,5 @@ private struct MarkdownLines: View {
         }
         return result
     }
-    var body: some View { Text(rendered).font(.callout) }
+    var body: some View { Text(rendered).appFont(.callout) }
 }

@@ -21,15 +21,15 @@ struct ItemCard: View {
             HStack(spacing: 10) {
                 ItemBadge(item: item, now: now)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).font(.headline).lineLimit(1)
+                    Text(item.name).appFont(.headline).lineLimit(1)
                     // Keeps cards the same height when an item has nothing to show here.
-                    Text(item.cardLine ?? " ").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.cardLine ?? " ").appFont(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             HStack(spacing: 5) {
-                Text(item.urgency(now: now)).fontWeight(.medium).foregroundStyle(item.tint(now: now) ?? .secondary)
+                Text(item.urgency(now: now)).appFont(.caption1, weight: .medium).foregroundStyle(item.tint(now: now) ?? .secondary)
                 if let last = item.lastActivity { Text("· " + last.formatted(.relative(presentation: .named))).foregroundStyle(.secondary) }
-            }.font(.caption).lineLimit(1).padding(.trailing, 24).padding(.top, 4)
+            }.appFont(.caption1).lineLimit(1).padding(.trailing, 24).padding(.top, 4)
         }
         .truncationMode(.tail)
         .padding(14)
@@ -40,7 +40,7 @@ struct ItemCard: View {
         .overlay {
             // The system focus ring keeps its old width when the inspector reflows the grid.
             if focused, activeState == .key {
-                RoundedRectangle(cornerRadius: 12).stroke(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3).padding(-2)
+                RoundedRectangle(cornerRadius: 11).stroke(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 1.5).padding(-1.5)
             }
         }
         .onTapGesture(perform: open)
@@ -69,7 +69,7 @@ struct ItemCard: View {
         if let prompt = item.prompts.first {
             Button { copy(prompt) } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .appFont(.caption1).foregroundStyle(.secondary)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }

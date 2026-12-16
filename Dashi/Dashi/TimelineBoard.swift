@@ -16,6 +16,7 @@ struct TimelineScale {
 }
 
 struct TimelineHeader: View {
+    @Environment(\.appFont) private var appFont
     let now: Date
     let labelWidth: CGFloat
     var body: some View {
@@ -27,17 +28,17 @@ struct TimelineHeader: View {
                 ForEach(scale.days, id: \.self) { day in
                     let today = Calendar.current.isDate(day, inSameDayAs: now)
                     VStack(spacing: 1) {
-                        Text(day, format: .dateTime.weekday(step < 44 ? .narrow : .abbreviated)).font(.caption2).foregroundStyle(.secondary)
-                        Text(day, format: .dateTime.day()).font(.callout.weight(today ? .semibold : .regular))
+                        Text(day, format: .dateTime.weekday(step < 44 * appFont.layoutScale ? .narrow : .abbreviated)).appFont(.caption2).foregroundStyle(.secondary)
+                        Text(day, format: .dateTime.day()).appFont(.callout, weight: today ? .semibold : .regular)
                             .foregroundStyle(today ? Color.white : .primary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 22 * appFont.layoutScale, height: 22 * appFont.layoutScale)
                             .background { if today { Circle().fill(Color.accentColor) } }
                     }
                     .frame(width: step).offset(x: scale.x(day))
                 }
             }
         }
-        .frame(height: 38).accessibilityHidden(true)
+        .frame(height: 38 * appFont.layoutScale).accessibilityHidden(true)
     }
 }
 
@@ -55,7 +56,7 @@ struct TimelineGrid: View {
                 }
                 context.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(.primary.opacity(0.07)))
             }
-            context.fill(Path(CGRect(x: labelWidth + scale.x(now) - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.accentColor))
+            context.fill(Path(CGRect(x: labelWidth + scale.x(now) - 0.5, y: 0, width: 1, height: size.height)), with: .color(.accentColor))
         }.accessibilityHidden(true)
     }
 }
@@ -68,25 +69,27 @@ struct TimelineRow: View {
     let focused: Bool
     let open: () -> Void
     @Environment(\.controlActiveState) private var activeState
+    @Environment(\.appFont) private var appFont
     @State private var hovering = false
+    private static let barHeight: CGFloat = 8
 
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 10) {
                 ItemBadge(item: item, now: now, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.name).fontWeight(.medium)
-                    Text(item.cardLine ?? item.typeName).font(.subheadline).foregroundStyle(.secondary)
+                    Text(item.name).appFont(.body, weight: .medium)
+                    Text(item.cardLine ?? item.typeName).appFont(.subheadline).foregroundStyle(.secondary)
                 }.lineLimit(1)
             }
             .padding(.leading, 10).padding(.trailing, 12)
             .frame(width: labelWidth, alignment: .leading)
             GeometryReader { proxy in bar(TimelineScale(now: now, width: proxy.size.width)) }
         }
-        .frame(height: 46)
+        .frame(height: 46 * appFont.layoutScale)
         .background(selected ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(Color.primary.opacity(hovering ? 0.05 : 0)), in: RoundedRectangle(cornerRadius: 8))
         .overlay {
-            if focused, activeState == .key { RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3) }
+            if focused, activeState == .key { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 1.5) }
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
@@ -115,35 +118,44 @@ struct TimelineRow: View {
         let due = item.dueState(now: now) == .due ? item.cadence?.currentPeriod(at: now)?.end : nil
         let end = due.map(scale.x) ?? here
         let late = item.cadence?.overdueSince(now: now).map(scale.x)
-        let labelX = end - here > 72 ? here + 11 : end + 9
-        let short = item.needsAttention ? "Attention" : item.stateLabel(now: now)
+        let beyond = due.map { $0 > scale.end } ?? false
+        let runway = due == nil ? nil : end - here
+        let full = item.urgency(now: now), short = item.urgency(now: now, short: true)
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 5)
-                .fill(LinearGradient(colors: [tint.opacity(0.12), tint.opacity(0.5)], startPoint: .leading, endPoint: .trailing))
-                .frame(width: max(here - last, 0), height: 18).offset(x: last)
+            Capsule()
+                .fill(LinearGradient(colors: [tint.opacity(0.15), tint.opacity(0.55)], startPoint: .leading, endPoint: .trailing))
+                .frame(width: max(here - last, 0), height: Self.barHeight).offset(x: last)
             if let late {
-                RoundedRectangle(cornerRadius: 5).fill(tint.gradient).frame(width: max(here - late, 6), height: 18).offset(x: late)
-            }
-            if due != nil {
-                RoundedRectangle(cornerRadius: 5).fill(tint.opacity(0.1))
-                    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(tint.opacity(0.65), style: .init(lineWidth: 1, dash: [3, 2.5])) }
-                    .overlay(alignment: .trailing) {
-                        // The deadline is past the last visible day.
-                        if let due, due > scale.end { Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(tint).padding(.trailing, 5) }
-                    }
-                    .frame(width: max(end - here - 4, 6), height: 18).offset(x: here + 3)
+                Capsule().fill(tint).frame(width: max(here - late, 4), height: Self.barHeight).offset(x: late)
             }
             if activity < scale.start {
-                Image(systemName: "chevron.left").font(.caption2.bold()).foregroundStyle(late == nil ? tint : .white).offset(x: 5)
+                Image(systemName: "chevron.left").appFont(.caption2, weight: .bold).foregroundStyle(late == nil ? tint : .white).offset(x: 5)
             } else if item.lastActivity != nil {
-                Circle().fill(tint).stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 2).frame(width: 12, height: 12).offset(x: last - 6)
+                Circle().fill(tint).stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5).frame(width: 10, height: 10).offset(x: last - 5)
             }
             ViewThatFits(in: .horizontal) {
-                Text(item.urgency(now: now)).fixedSize()
-                Text(short)
+                ahead(full, runway: runway, open: beyond, tint: tint).fixedSize()
+                // Past the last visible day the length is not a date, so it can give way to the label.
+                if !beyond { ahead(short, runway: runway, open: beyond, tint: tint).fixedSize() }
+                ahead(beyond ? full : short, runway: runway, open: beyond, tint: tint)
             }
-            .font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(item.tint(now: now) ?? .secondary)
-            .frame(width: max(scale.width - labelX, 0), alignment: .leading).offset(x: labelX)
+            .frame(width: max(scale.width - here - 3, 0), alignment: .leading).offset(x: here + 3)
         }.frame(maxHeight: .infinity)
+    }
+
+    /// The time left before a deadline, then the state in words.
+    private func ahead(_ label: String, runway: CGFloat?, open: Bool, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            if let runway {
+                Capsule().fill(tint.opacity(0.1))
+                    .overlay { Capsule().strokeBorder(tint.opacity(0.65), style: .init(lineWidth: 1, dash: [3, 2.5])) }
+                    .frame(minWidth: 6, idealWidth: max(runway - 4, 6), maxWidth: max(runway - 4, 6))
+                    .frame(height: Self.barHeight)
+                // The deadline is past the last visible day.
+                if open { Image(systemName: "chevron.right").appFont(.caption2, weight: .bold).foregroundStyle(tint) }
+            }
+            Text(label).appFont(.caption1, weight: .medium).foregroundStyle(item.tint(now: now) ?? .secondary)
+                .lineLimit(1).layoutPriority(1)
+        }.padding(.leading, runway == nil ? 6 : 0)
     }
 }

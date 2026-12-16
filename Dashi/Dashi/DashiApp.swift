@@ -7,7 +7,12 @@ struct DashiApp: App {
     var body: some Scene {
         WindowGroup { ContentView().environmentObject(store) }
             .defaultSize(width: 1240, height: 800)
-            .commands { CheckForUpdatesCommands(updater: updater) }
-        Settings { SourceSettings().environmentObject(store) }
+            .commands { CheckForUpdatesCommands(updater: updater); TextSizeCommands() }
+        Settings {
+            TabView {
+                Tab("Appearance", systemImage: "textformat.size") { AppearanceSettings() }
+                Tab("Sources", systemImage: "folder") { SourceSettings().environmentObject(store) }
+            }.frame(width: 560, height: 400)
+        }
     }
 }

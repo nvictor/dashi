@@ -23,10 +23,10 @@ extension DashboardItem {
         }
     }
     /// State in words, with the deadline when there is one.
-    func urgency(now: Date) -> String {
-        if !hasIssues, needsAttention { return "Needs attention" }
+    func urgency(now: Date, short: Bool = false) -> String {
+        if !hasIssues, needsAttention { return short ? "Attention" : "Needs attention" }
         guard let due = dueState(now: now) else { return stateLabel(now: now) }
-        let label = cadence?.deadlineLabel(at: now) ?? (due == .met ? "Done for now" : due.label)
+        let label = cadence?.deadlineLabel(at: now, short: short) ?? (due == .met ? "Done for now" : due.label)
         return status == "blocked" ? "Blocked · " + label : label
     }
 }
@@ -44,18 +44,19 @@ struct ItemBadge: View {
     let item: DashboardItem
     let now: Date
     var size: CGFloat = 30
+    @Environment(\.appFont) private var appFont
     private var elapsed: Double? {
         guard let due = item.dueState(now: now), let period = item.cadence?.currentPeriod(at: now) else { return nil }
         return due == .due ? now.timeIntervalSince(period.start) / period.duration : 1
     }
     var body: some View {
-        let tint = item.tint(now: now)
+        let tint = item.tint(now: now), size = size * appFont.layoutScale
         ZStack {
             Circle().fill((tint ?? .secondary).opacity(0.14))
             if let elapsed {
-                Circle().inset(by: 1).stroke(.quaternary, lineWidth: 2)
+                Circle().inset(by: 1).stroke(.quaternary, lineWidth: 1.5)
                 Circle().inset(by: 1).trim(from: 0, to: elapsed)
-                    .stroke(tint ?? .secondary, style: .init(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
+                    .stroke(tint ?? .secondary, style: .init(lineWidth: 1.5, lineCap: .round)).rotationEffect(.degrees(-90))
             }
             Image(systemName: item.kind?.symbol ?? "questionmark").font(.system(size: size * 0.42, weight: .medium))
                 .foregroundStyle(tint ?? .secondary)
