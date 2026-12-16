@@ -22,8 +22,8 @@ struct ContentView: View {
         if case .source(let id) = selection { path = store.sources.first { $0.id == id }?.path }
         return DashboardQuery(selection: selection, sourcePath: path, profile: profile, search: search, ordering: ordering, now: now)
     }
-    private func count(_ selection: DashboardSelection) -> Int {
-        let query = DashboardQuery(selection: selection, now: now)
+    private func count(_ selection: DashboardSelection, sourcePath: String? = nil) -> Int {
+        let query = DashboardQuery(selection: selection, sourcePath: sourcePath, now: now)
         return store.items.count(where: query.includes)
     }
     private var title: String {
@@ -72,15 +72,16 @@ struct ContentView: View {
 
     private var sidebar: some View {
         List(selection: Binding(get: { selection }, set: { if let value = $0 { selection = value } })) {
-            Label("Overview", systemImage: "square.grid.2x2").tag(DashboardSelection.overview)
+            Label("Overview", systemImage: "square.grid.2x2").badge(count(.overview)).tag(DashboardSelection.overview)
             Label("Needs Attention", systemImage: "exclamationmark.circle").badge(count(.needsAttention)).tag(DashboardSelection.needsAttention)
             Label("Due", systemImage: "calendar").badge(count(.due)).tag(DashboardSelection.due)
-            Label("In Progress", systemImage: "circle.lefthalf.filled").tag(DashboardSelection.inProgress)
-            Label("Archived", systemImage: "archivebox").tag(DashboardSelection.archived)
+            Label("In Progress", systemImage: "circle.lefthalf.filled").badge(count(.inProgress)).tag(DashboardSelection.inProgress)
+            Label("Archived", systemImage: "archivebox").badge(count(.archived)).tag(DashboardSelection.archived)
             Section("Sources") {
                 ForEach(store.sources) { source in
                     Label(URL(fileURLWithPath: source.path).lastPathComponent, systemImage: source.problem == nil ? "folder" : "folder.badge.questionmark")
                         .help(source.problem.map { "\(source.path)\n\($0)" } ?? source.path)
+                        .badge(count(.source(source.id), sourcePath: source.path))
                         .tag(DashboardSelection.source(source.id))
                         .contextMenu {
                             Button("Reconnect…") { store.chooseFolder(replacing: source.id) }
