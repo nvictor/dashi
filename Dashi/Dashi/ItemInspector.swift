@@ -13,7 +13,7 @@ struct ItemInspector: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 10) {
                         ItemBadge(item: item, now: now, size: 34)
-                        Text(item.name).appFont(.title3, weight: .semibold).accessibilityAddTraits(.isHeader)
+                        Text(item.name).appFont(.title).accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button("Close Details", systemImage: "xmark", action: close)
                             .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help("Close details")
@@ -47,10 +47,10 @@ struct ItemInspector: View {
         if let lead = item.attentionReason ?? item.nextAction {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.needsAttention ? "Needs attention" : "Next action").appFont(.caption1, weight: .semibold)
+                    Text(item.needsAttention ? "Needs attention" : "Next action").appFont(.label)
                         .foregroundStyle(item.tint(now: now) ?? .secondary).accessibilityAddTraits(.isHeader)
-                    Text(lead).appFont(.headline)
-                    if item.needsAttention, let next = item.nextAction { Text("Then: " + next).appFont(.callout).foregroundStyle(.secondary) }
+                    Text(lead).appFont(.section)
+                    if item.needsAttention, let next = item.nextAction { Text("Then: " + next).appFont(.detail).foregroundStyle(.secondary) }
                 }
                 if let prompt = item.prompts.first {
                     Button {
@@ -75,7 +75,7 @@ struct ItemInspector: View {
 
     private func field(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).appFont(.caption1, weight: .semibold).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            Text(title).appFont(.label).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
             content()
         }
     }
@@ -113,7 +113,7 @@ struct ItemInspector: View {
                     Text(row.value)
                 }.accessibilityElement(children: .combine)
             }
-        }.appFont(.callout)
+        }.appFont(.detail)
     }
 
     private static let openSections = ["current checkpoint", "verified progress"]
@@ -145,7 +145,7 @@ struct ItemInspector: View {
                     }
                 }
                 if item.hasMoreSupportingFiles {
-                    Text("More files are in the folder.").appFont(.caption1).foregroundStyle(.secondary)
+                    Text("More files are in the folder.").appFont(.label).foregroundStyle(.secondary)
                 }
             }
         }
@@ -161,7 +161,7 @@ private struct Disclosure<Content: View>: View {
             VStack(alignment: .leading, spacing: 4) { content }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
         } label: {
-            Text(title).appFont(.callout, weight: .medium).foregroundStyle(.secondary)
+            Text(title).appFont(.detail).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 .onTapGesture { expanded.toggle() }
         }
@@ -171,6 +171,7 @@ private struct Disclosure<Content: View>: View {
 /// Light rendering for state notes: inline styles, headings and list bullets.
 private struct MarkdownLines: View {
     let text: String
+    @Environment(\.appFont) private var appFont
     private var rendered: AttributedString {
         var result = AttributedString()
         for (index, line) in text.components(separatedBy: "\n").enumerated() {
@@ -181,10 +182,10 @@ private struct MarkdownLines: View {
                 source.replaceSubrange(bullet, with: String(repeating: " ", count: source.prefix { $0 == " " }.count) + "• ")
             }
             var styled = (try? AttributedString(markdown: source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(source)
-            if heading != nil { styled.inlinePresentationIntent = .stronglyEmphasized }
+            if heading != nil { styled.font = appFont.font(.name) }
             result += AttributedString(index == 0 ? "" : "\n") + styled
         }
         return result
     }
-    var body: some View { Text(rendered).appFont(.callout) }
+    var body: some View { Text(rendered).appFont(.detail) }
 }

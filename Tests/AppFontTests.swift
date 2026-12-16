@@ -3,43 +3,36 @@ import XCTest
 @testable import Dashi
 
 final class AppFontTests: XCTestCase {
-    func testDefaultsMatchTheSystemTextStyles() {
-        for style in [NSFont.TextStyle.title3, .headline, .body, .callout, .caption1] {
-            XCTAssertEqual(AppFont().pointSize(style), NSFont.preferredFont(forTextStyle: style).pointSize)
+    func testRolesAreDistinctSizesWithOneWeight() throws {
+        let sizes = TextRole.allCases.map { AppFont().pointSize($0) }
+        XCTAssertEqual(sizes, sizes.sorted(by: >))
+        XCTAssertEqual(Set(sizes).count, sizes.count)
+        XCTAssertEqual(AppFont().pointSize(.body), NSFont.systemFontSize)
+        for family in ["Avenir Next", "Helvetica Neue"] {
+            for weight in TextWeight.allCases {
+                let names = try TextRole.allCases.map { try XCTUnwrap(AppFont(family: family, weight: weight).customFont($0)).fontName }
+                XCTAssertEqual(Set(names).count, 1, "\(names)")
+            }
+            let regular = try XCTUnwrap(AppFont(family: family).customFont(.title))
+            XCTAssertFalse(NSFontManager.shared.traits(of: regular).contains(.boldFontMask))
         }
-        XCTAssertNil(AppFont().customFont(.body, weight: .regular))
     }
 
-    func testSizeScalesEveryStyleAndStaysInRange() {
+    func testSizeScalesEveryRoleAndStaysInRange() {
         XCTAssertEqual(AppFont(size: 16).pointSize(.body), 16, accuracy: 0.01)
-        XCTAssertGreaterThan(AppFont(size: 16).pointSize(.caption1), AppFont().pointSize(.caption1))
+        XCTAssertGreaterThan(AppFont(size: 16).pointSize(.label), AppFont().pointSize(.label))
         XCTAssertEqual(AppFont(size: 400).pointSize(.body), 18, accuracy: 0.01)
         XCTAssertEqual(AppFont(size: 0).pointSize(.body), 11, accuracy: 0.01)
         XCTAssertEqual(AppFont(size: 11).layoutScale, 1)
     }
 
-    func testWeightShiftsHeadingsAndBodyTogether() {
-        XCTAssertEqual(TextWeight.light.applied(to: .regular), .light)
-        XCTAssertEqual(TextWeight.light.applied(to: .bold), .semibold)
-        XCTAssertEqual(TextWeight.regular.applied(to: .medium), .medium)
-        XCTAssertEqual(TextWeight.semibold.applied(to: .bold), .black)
-        for weight in TextWeight.allCases {
-            XCTAssertGreaterThan(weight.applied(to: .bold).rawValue, weight.applied(to: .regular).rawValue)
-        }
-    }
-
-    func testChosenFamilyIsUsedAndAMissingOneFallsBack() throws {
-        let font = try XCTUnwrap(AppFont(family: "Menlo", size: 15).customFont(.body, weight: .regular))
-        XCTAssertEqual(font.familyName, "Menlo")
-        XCTAssertEqual(font.pointSize, 15, accuracy: 0.01)
-        for family in ["Avenir Next", "Helvetica Neue"] {
-            let weights: [NSFont.Weight] = [.ultraLight, .regular, .bold]
-            let names = weights.compactMap { AppFont(family: family).customFont(.body, weight: $0)?.fontName }
-            XCTAssertEqual(Set(names).count, 3, "\(names)")
-            let light = try XCTUnwrap(AppFont(family: family).customFont(.body, weight: family == "Avenir Next" ? .ultraLight : .light))
-            XCTAssertTrue(light.fontName.contains("Light"), light.fontName)
-            XCTAssertFalse(light.fontName.contains("Italic"), light.fontName)
-        }
-        XCTAssertNil(AppFont(family: "No Such Family").customFont(.body, weight: .regular))
+    func testChosenFamilyAndWeightAreUsedAndAMissingFamilyFallsBack() throws {
+        let menlo = try XCTUnwrap(AppFont(family: "Menlo", size: 15).customFont(.body))
+        XCTAssertEqual(menlo.familyName, "Menlo")
+        XCTAssertEqual(menlo.pointSize, 15, accuracy: 0.01)
+        let light = try XCTUnwrap(AppFont(family: "Helvetica Neue", weight: .light).customFont(.body))
+        XCTAssertEqual(light.fontName, "HelveticaNeue-Light")
+        XCTAssertNil(AppFont().customFont(.body))
+        XCTAssertNil(AppFont(family: "No Such Family").customFont(.body))
     }
 }

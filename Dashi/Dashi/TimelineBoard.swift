@@ -28,8 +28,8 @@ struct TimelineHeader: View {
                 ForEach(scale.days, id: \.self) { day in
                     let today = Calendar.current.isDate(day, inSameDayAs: now)
                     VStack(spacing: 1) {
-                        Text(day, format: .dateTime.weekday(step < 44 * appFont.layoutScale ? .narrow : .abbreviated)).appFont(.caption2).foregroundStyle(.secondary)
-                        Text(day, format: .dateTime.day()).appFont(.callout, weight: today ? .semibold : .regular)
+                        Text(day, format: .dateTime.weekday(step < 44 * appFont.layoutScale ? .narrow : .abbreviated)).appFont(.tiny).foregroundStyle(.secondary)
+                        Text(day, format: .dateTime.day()).appFont(.body)
                             .foregroundStyle(today ? Color.white : .primary)
                             .frame(width: 22 * appFont.layoutScale, height: 22 * appFont.layoutScale)
                             .background { if today { Circle().fill(Color.accentColor) } }
@@ -78,8 +78,8 @@ struct TimelineRow: View {
             HStack(spacing: 10) {
                 ItemBadge(item: item, now: now, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.name).appFont(.body, weight: .medium)
-                    Text(item.cardLine ?? item.typeName).appFont(.subheadline).foregroundStyle(.secondary)
+                    Text(item.name).appFont(.name)
+                    Text(item.cardLine ?? item.typeName).appFont(.detail).foregroundStyle(.secondary)
                 }.lineLimit(1)
             }
             .padding(.leading, 10).padding(.trailing, 12)
@@ -129,7 +129,7 @@ struct TimelineRow: View {
                 Capsule().fill(tint).frame(width: max(here - late, 4), height: Self.barHeight).offset(x: late)
             }
             if activity < scale.start {
-                Image(systemName: "chevron.left").appFont(.caption2, weight: .bold).foregroundStyle(late == nil ? tint : .white).offset(x: 5)
+                Image(systemName: "chevron.left").appFont(.tiny).foregroundStyle(late == nil ? tint : .white).offset(x: 5)
             } else if item.lastActivity != nil {
                 Circle().fill(tint).stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5).frame(width: 10, height: 10).offset(x: last - 5)
             }
@@ -152,9 +152,9 @@ struct TimelineRow: View {
                     .frame(minWidth: 6, idealWidth: max(runway - 4, 6), maxWidth: max(runway - 4, 6))
                     .frame(height: Self.barHeight)
                 // The deadline is past the last visible day.
-                if open { Image(systemName: "chevron.right").appFont(.caption2, weight: .bold).foregroundStyle(tint) }
+                if open { Image(systemName: "chevron.right").appFont(.tiny).foregroundStyle(tint) }
             }
-            Text(label).appFont(.caption1, weight: .medium).foregroundStyle(item.tint(now: now) ?? .secondary)
+            Text(label).appFont(.label).foregroundStyle(item.tint(now: now) ?? .secondary)
                 .lineLimit(1).layoutPriority(1)
         }.padding(.leading, runway == nil ? 6 : 0)
     }

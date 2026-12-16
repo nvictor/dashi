@@ -21,15 +21,15 @@ struct ItemCard: View {
             HStack(spacing: 10) {
                 ItemBadge(item: item, now: now)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).appFont(.headline).lineLimit(1)
+                    Text(item.name).appFont(.name).lineLimit(1)
                     // Keeps cards the same height when an item has nothing to show here.
-                    Text(item.cardLine ?? " ").appFont(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.cardLine ?? " ").appFont(.detail).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             HStack(spacing: 5) {
-                Text(item.urgency(now: now)).appFont(.caption1, weight: .medium).foregroundStyle(item.tint(now: now) ?? .secondary)
+                Text(item.urgency(now: now)).appFont(.label).foregroundStyle(item.tint(now: now) ?? .secondary)
                 if let last = item.lastActivity { Text("· " + last.formatted(.relative(presentation: .named))).foregroundStyle(.secondary) }
-            }.appFont(.caption1).lineLimit(1).padding(.trailing, 24).padding(.top, 4)
+            }.appFont(.label).lineLimit(1).padding(.trailing, 24).padding(.top, 4)
         }
         .truncationMode(.tail)
         .padding(14)
@@ -69,7 +69,7 @@ struct ItemCard: View {
         if let prompt = item.prompts.first {
             Button { copy(prompt) } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .appFont(.caption1).foregroundStyle(.secondary)
+                    .appFont(.label).foregroundStyle(.secondary)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }

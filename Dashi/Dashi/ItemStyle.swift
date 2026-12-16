@@ -58,7 +58,7 @@ struct ItemBadge: View {
                 Circle().inset(by: 1).trim(from: 0, to: elapsed)
                     .stroke(tint ?? .secondary, style: .init(lineWidth: 1.5, lineCap: .round)).rotationEffect(.degrees(-90))
             }
-            Image(systemName: item.kind?.symbol ?? "questionmark").font(.system(size: size * 0.42, weight: .medium))
+            Image(systemName: item.kind?.symbol ?? "questionmark").font(.system(size: size * 0.42, weight: .regular))
                 .foregroundStyle(tint ?? .secondary)
         }
         .frame(width: size, height: size).accessibilityHidden(true)

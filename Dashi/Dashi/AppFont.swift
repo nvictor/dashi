@@ -1,15 +1,19 @@
 import SwiftUI
 
-/// Body text weight. Headings and labels shift by the same number of steps.
+/// One weight for all text. Size, not boldness, carries the hierarchy.
 enum TextWeight: String, CaseIterable {
     case thin = "Thin", light = "Light", regular = "Regular", medium = "Medium", semibold = "Semibold"
-
-    static let ladder: [NSFont.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
-    private var offset: Int { switch self { case .thin: -2; case .light: -1; case .regular: 0; case .medium: 1; case .semibold: 2 } }
-    func applied(to base: NSFont.Weight) -> NSFont.Weight {
-        let index = (Self.ladder.firstIndex(of: base) ?? 3) + offset
-        return Self.ladder[min(max(index, 0), Self.ladder.count - 1)]
+    var fontWeight: Font.Weight {
+        switch self { case .thin: .thin; case .light: .light; case .regular: .regular; case .medium: .medium; case .semibold: .semibold }
     }
+    var value: NSFont.Weight {
+        switch self { case .thin: .thin; case .light: .light; case .regular: .regular; case .medium: .medium; case .semibold: .semibold }
+    }
+}
+
+/// Text roles with their point size at the default text size.
+enum TextRole: CGFloat, CaseIterable {
+    case title = 20, section = 16, name = 14, body = 13, detail = 12, label = 11, tiny = 10
 }
 
 /// The typeface, weight and body size chosen in Settings. Other text styles scale with the body size.
@@ -25,20 +29,18 @@ struct AppFont: Equatable {
     /// Rows and cards grow with large text but never shrink below their normal size.
     var layoutScale: CGFloat { max(scale, 1) }
 
-    func pointSize(_ style: NSFont.TextStyle) -> CGFloat { NSFont.preferredFont(forTextStyle: style).pointSize * scale }
+    func pointSize(_ role: TextRole) -> CGFloat { role.rawValue * scale }
 
     /// Nil when the family is the system font or is no longer installed.
-    func customFont(_ style: NSFont.TextStyle, weight: NSFont.Weight) -> NSFont? {
+    func customFont(_ role: TextRole) -> NSFont? {
         guard !family.isEmpty else { return nil }
-        let descriptor = NSFontDescriptor(fontAttributes: [.family: family, .traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue]])
-        guard let font = NSFont(descriptor: descriptor, size: pointSize(style)), font.familyName == family else { return nil }
+        let descriptor = NSFontDescriptor(fontAttributes: [.family: family, .traits: [NSFontDescriptor.TraitKey.weight: weight.value.rawValue]])
+        guard let font = NSFont(descriptor: descriptor, size: pointSize(role)), font.familyName == family else { return nil }
         return font
     }
 
-    func font(_ style: NSFont.TextStyle, weight: NSFont.Weight? = nil) -> Font {
-        let weight = self.weight.applied(to: weight ?? (style == .headline ? .bold : .regular))
-        if let custom = customFont(style, weight: weight) { return Font(custom as CTFont) }
-        return Font(NSFont.systemFont(ofSize: pointSize(style), weight: weight) as CTFont)
+    func font(_ role: TextRole) -> Font {
+        Font((customFont(role) ?? .systemFont(ofSize: pointSize(role), weight: weight.value)) as CTFont)
     }
 }
 
@@ -48,15 +50,29 @@ extension EnvironmentValues {
 
 private struct AppFontModifier: ViewModifier {
     @Environment(\.appFont) private var appFont
-    let style: NSFont.TextStyle
-    let weight: NSFont.Weight?
-    func body(content: Content) -> some View { content.font(appFont.font(style, weight: weight)) }
+    let role: TextRole
+    func body(content: Content) -> some View { content.font(appFont.font(role)) }
+}
+
+/// A sidebar row. The system turns selected rows and their counts bold unless the text sets its own weight.
+struct SidebarRow: View {
+    let title: String
+    let symbol: String
+    let count: Int
+    @Environment(\.appFont) private var appFont
+
+    var body: some View {
+        Label {
+            Text(title).font(appFont.font(.body)).fontWeight(appFont.weight.fontWeight)
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .badge(count == 0 ? nil : Text(count, format: .number).fontWeight(appFont.weight.fontWeight))
+    }
 }
 
 extension View {
-    func appFont(_ style: NSFont.TextStyle, weight: NSFont.Weight? = nil) -> some View {
-        modifier(AppFontModifier(style: style, weight: weight))
-    }
+    func appFont(_ role: TextRole) -> some View { modifier(AppFontModifier(role: role)) }
 }
 
 struct AppearanceSettings: View {
@@ -84,15 +100,15 @@ struct AppearanceSettings: View {
                     }
                 }
             }
-            Section("Preview") {
+            Section {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Docs Site Migration").appFont(.headline)
-                    Text("Review the redirect list.").appFont(.callout).foregroundStyle(.secondary)
-                    Text("Due Sunday").appFont(.caption1, weight: .medium).foregroundStyle(Color.accentColor)
+                    Text("Docs Site Migration").appFont(.name)
+                    Text("Review the redirect list.").appFont(.detail).foregroundStyle(.secondary)
+                    Text("Due Sunday").appFont(.label).foregroundStyle(Color.accentColor)
                 }
                 .environment(\.appFont, AppFont(family: family, size: size, weight: weight))
                 .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-            }
+            } header: { Text("Preview").fontWeight(.regular) }
             Button("Use Defaults") { family = ""; size = AppFont.defaultSize; weight = .regular }
                 .disabled(family.isEmpty && size == AppFont.defaultSize && weight == .regular)
         }.formStyle(.grouped)

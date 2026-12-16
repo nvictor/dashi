@@ -52,6 +52,7 @@ struct ContentView: View {
                 .frame(minWidth: cardWidth + 48)
                 .navigationTitle(title)
                 .searchable(text: $search, prompt: "Find an item")
+                .toolbar(removing: .title)
                 .toolbar { toolbar }
                 .inspector(isPresented: inspectorPresented) {
                     if let item = selectedItem {
@@ -80,27 +81,31 @@ struct ContentView: View {
 
     private var sidebar: some View {
         List(selection: Binding(get: { selection }, set: { if let value = $0 { selection = value } })) {
-            Label("Overview", systemImage: "square.grid.2x2").appFont(.body).badge(count(.overview)).tag(DashboardSelection.overview)
-            Label("Needs Attention", systemImage: "exclamationmark.circle").appFont(.body).listItemTint(.orange).badge(count(.needsAttention)).tag(DashboardSelection.needsAttention)
-            Label("Due", systemImage: "calendar").appFont(.body).badge(count(.due)).tag(DashboardSelection.due)
-            Label("In Progress", systemImage: "circle.lefthalf.filled").appFont(.body).badge(count(.inProgress)).tag(DashboardSelection.inProgress)
-            Label("Archived", systemImage: "archivebox").appFont(.body).badge(count(.archived)).tag(DashboardSelection.archived)
-            Section("Sources") {
+            SidebarRow(title: "Overview", symbol: "square.grid.2x2", count: count(.overview)).tag(DashboardSelection.overview)
+            SidebarRow(title: "Needs Attention", symbol: "exclamationmark.circle", count: count(.needsAttention)).listItemTint(.orange).tag(DashboardSelection.needsAttention)
+            SidebarRow(title: "Due", symbol: "calendar", count: count(.due)).tag(DashboardSelection.due)
+            SidebarRow(title: "In Progress", symbol: "circle.lefthalf.filled", count: count(.inProgress)).tag(DashboardSelection.inProgress)
+            SidebarRow(title: "Archived", symbol: "archivebox", count: count(.archived)).tag(DashboardSelection.archived)
+            Section {
                 ForEach(store.sources) { source in
-                    Label(URL(fileURLWithPath: source.path).lastPathComponent, systemImage: source.problem == nil ? "folder" : "folder.badge.questionmark").appFont(.body)
+                    SidebarRow(title: URL(fileURLWithPath: source.path).lastPathComponent,
+                               symbol: source.problem == nil ? "folder" : "folder.badge.questionmark",
+                               count: count(.source(source.id), sourcePath: source.path))
                         .help(source.problem.map { "\(source.path)\n\($0)" } ?? source.path)
-                        .badge(count(.source(source.id), sourcePath: source.path))
                         .tag(DashboardSelection.source(source.id))
                         .contextMenu {
                             Button("Reconnect…") { store.chooseFolder(replacing: source.id) }
                             Button("Remove Source", role: .destructive) { store.remove(source.id) }
                         }
                 }
-            }
+            } header: { Text("Sources").appFont(.label).fontWeight(nil) }
         }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        // The system title is always bold.
+        ToolbarItem(placement: .navigation) { Text(title).font(.system(size: 16)).fixedSize().padding(.leading, 12).padding(.trailing, 4) }
+            .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .principal) {
             Picker("View", selection: $mode) {
                 Label("Cards", systemImage: "square.grid.2x2").tag(ViewMode.cards)
@@ -131,7 +136,7 @@ struct ContentView: View {
     @ViewBuilder private var detail: some View {
         if store.sources.isEmpty {
             ContentUnavailableView {
-                Label("Your personal dashboard", systemImage: "rectangle.3.group")
+                Label { Text("Your personal dashboard").font(appFont.font(.title)).fontWeight(fontWeight.fontWeight) } icon: { Image(systemName: "rectangle.3.group") }
             } description: { Text("Drop folders here to see where everything stands.") }
             actions: { Button("Add Folder…") { store.chooseFolder() } }
         } else {
@@ -210,9 +215,9 @@ struct ContentView: View {
         case .finished:
             Button { if search.isEmpty { withAnimation { finishedExpanded.toggle() } } } label: {
                 HStack(spacing: 6) {
-                    Text(section.kind.rawValue).appFont(.headline)
+                    Text(section.kind.rawValue).appFont(.section)
                     Text(section.items.count, format: .number).foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right").appFont(.caption1, weight: .semibold).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").appFont(.label).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isExpanded(section) ? 90 : 0))
                 }.contentShape(Rectangle())
             }
@@ -222,9 +227,9 @@ struct ContentView: View {
             .accessibilityAddTraits(.isHeader)
         default:
             HStack(spacing: 6) {
-                Text(section.kind.rawValue).appFont(.headline).accessibilityAddTraits(.isHeader)
+                Text(section.kind.rawValue).appFont(.section).accessibilityAddTraits(.isHeader)
                 if section.issueCount > 0 {
-                    Text("\(section.issueCount) with issues").appFont(.callout).foregroundStyle(.secondary)
+                    Text("\(section.issueCount) with issues").appFont(.detail).foregroundStyle(.secondary)
                 }
             }
         }
@@ -272,7 +277,9 @@ struct ContentView: View {
         }
         let filtered = profile != nil || !search.isEmpty
         return ContentUnavailableView {
-            Label(filtered ? "No matching items" : title, systemImage: filtered ? "magnifyingglass" : symbol)
+            Label {
+                Text(filtered ? "No matching items" : title).font(appFont.font(.title)).fontWeight(fontWeight.fontWeight)
+            } icon: { Image(systemName: filtered ? "magnifyingglass" : symbol) }
         } description: {
             if filtered { Text("Nothing in \(self.title) matches your search and profile filter.") }
         } actions: {
@@ -290,7 +297,7 @@ struct SourceSettings: View {
     @EnvironmentObject var store: DashboardStore
     var body: some View {
         VStack(alignment: .leading) {
-            Text("Source folders").font(.headline)
+            Text("Source folders").font(.title3)
             List(store.sources) { source in
                 VStack(alignment: .leading) {
                     Text(source.path).textSelection(.enabled)
