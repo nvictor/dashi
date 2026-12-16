@@ -4,110 +4,63 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject var store: DashboardStore
-    @State private var filter: String? = "all"
+    @State private var selection = DashboardSelection.overview
+    @State private var profile: PackageKind?
     @State private var search = ""
     @State private var ordering = CardOrder.recent
+    @State private var finishedExpanded = false
+    @State private var selectedID: String?
+    @State private var gridWidth: CGFloat = 0
     @State private var now = Date.now
+    @FocusState private var focusedID: String?
 
-    private enum CardOrder: String, CaseIterable {
-        case recent = "Most recent", status = "Status", due = "Due"
+    private static let cardWidth: CGFloat = 250
+    private static let spacing: CGFloat = 12
+
+    private var query: DashboardQuery {
+        var path: String?
+        if case .source(let id) = selection { path = store.sources.first { $0.id == id }?.path }
+        return DashboardQuery(selection: selection, sourcePath: path, profile: profile, search: search, ordering: ordering, now: now)
     }
-    private var visible: [DashboardItem] {
-        store.items.filter { item in
-            guard item.isArchived == (filter == "archived") else { return false }
-            let matches: Bool
-            if let kind = PackageKind.allCases.first(where: { $0.rawValue == filter }) { matches = item.kind == kind }
-            else if let source = store.sources.first(where: { $0.id.uuidString == filter }) { matches = item.id == source.path || item.id.hasPrefix(source.path + "/") }
-            else { matches = true }
-            return matches && (search.isEmpty || "\(item.name) \(item.packageID)".localizedCaseInsensitiveContains(search))
-        }.sorted { lhs, rhs in
-            if ordering == .due {
-                let left = lhs.dueRank(now: now), right = rhs.dueRank(now: now)
-                if left != right { return left < right }
-            }
-            if ordering == .status {
-                if lhs.statusRank != rhs.statusRank { return lhs.statusRank < rhs.statusRank }
-                if lhs.attention != rhs.attention { return lhs.attention }
-            }
-            let left = lhs.lastEvent ?? lhs.modifiedSort
-            let right = rhs.lastEvent ?? rhs.modifiedSort
-            if left != right { return left > right }
-            let comparison = lhs.name.localizedStandardCompare(rhs.name)
-            return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
+    private func count(_ selection: DashboardSelection) -> Int {
+        let query = DashboardQuery(selection: selection, now: now)
+        return store.items.count(where: query.includes)
+    }
+    private var title: String {
+        switch selection {
+        case .overview: "Overview"
+        case .needsAttention: "Needs Attention"
+        case .due: "Due"
+        case .inProgress: "In Progress"
+        case .archived: "Archived"
+        case .source(let id): store.sources.first { $0.id == id }.map { URL(fileURLWithPath: $0.path).lastPathComponent } ?? "Source"
         }
     }
-    private func badgeCount(for kind: PackageKind) -> Int {
-        let items = store.items.filter { $0.kind == kind && !$0.isArchived }
-        guard kind == .coach else { return items.count }
-        let overdue = items.filter { $0.dueState(now: now) == .overdue }.count
-        return overdue > 0 ? overdue : items.count
-    }
+
     var body: some View {
         NavigationSplitView {
-            List(selection: $filter) {
-                Label("Overview", systemImage: "square.grid.2x2").tag("all")
-                if filter == "archived" || store.items.contains(where: { $0.isArchived }) {
-                    Label("Archived", systemImage: "archivebox").tag("archived")
-                }
-                Section("Types") {
-                    ForEach(PackageKind.allCases, id: \.self) { kind in
-                        Label(kind.pluralName, systemImage: kind.symbol)
-                            .badge(badgeCount(for: kind))
-                            .tag(kind.rawValue)
-                    }
-                }
-                Section("Sources") {
-                    ForEach(store.sources) { source in
-                        Label(URL(fileURLWithPath: source.path).lastPathComponent, systemImage: source.problem == nil ? "folder" : "folder.badge.questionmark")
-                            .help(source.path).tag(source.id.uuidString)
-                            .contextMenu {
-                                Button("Reconnect…") { store.chooseFolder(replacing: source.id) }
-                                Button("Remove Source", role: .destructive) { store.remove(source.id) }
-                            }
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 200)
+            sidebar.navigationSplitViewColumnWidth(min: 170, ideal: 200)
         } detail: {
-            Group {
-                if store.sources.isEmpty {
-                    ContentUnavailableView {
-                        Label("Your personal dashboard", systemImage: "rectangle.3.group")
-                    } description: { Text("Drop folders here to see where everything stands.") }
-                    actions: { Button("Add Folder…") { store.chooseFolder() } }
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Spacer()
-                                Picker("Sort", selection: $ordering) {
-                                    ForEach(CardOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                                }.pickerStyle(.segmented).fixedSize().labelsHidden().accessibilityLabel("Sort cards")
-                            }
-                            if visible.isEmpty {
-                                ContentUnavailableView("No items found", systemImage: "doc.text.magnifyingglass", description: Text("Try another folder or change your filters."))
-                                    .frame(maxWidth: .infinity, minHeight: 250)
-                            } else {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260, maximum: 440), spacing: 16)], alignment: .leading, spacing: 16) {
-                                    ForEach(visible) { item in StatusCard(item: item, now: now) }
-                                }
-                            }
-                        }.padding(28)
+            detail
+                // One full card stays visible beside the inspector.
+                .frame(minWidth: Self.cardWidth + 48)
+                .navigationTitle(title)
+                .searchable(text: $search, prompt: "Find an item")
+                .toolbar { toolbar }
+                .inspector(isPresented: inspectorPresented) {
+                    if let item = selectedItem {
+                        ItemInspector(item: item, now: now) { selectedID = nil }
+                            .id(item.id)
+                            .inspectorColumnWidth(min: 260, ideal: 300, max: 480)
                     }
-                    .background(Color(nsColor: .underPageBackgroundColor))
                 }
-            }
-            .navigationTitle("Dashi")
-            .searchable(text: $search, prompt: "Find an item")
-            .toolbar {
-                ToolbarItem { if store.scanning { ProgressView().controlSize(.small) } }
-                ToolbarItem { Button("Refresh", systemImage: "arrow.clockwise") { store.refresh() }.keyboardShortcut("r").help("Refresh") }
-                ToolbarItem { Button("Add Folder", systemImage: "folder.badge.plus") { store.chooseFolder() }.help("Add source folder") }
-            }
         }
         .dropDestination(for: URL.self) { urls, _ in store.add(urls); return !urls.isEmpty }
-        .onChange(of: filter) { _, new in if new == PackageKind.coach.rawValue { ordering = .due } }
-        .frame(minWidth: 780, minHeight: 520)
+        .onChange(of: selection) { selectedID = nil }
+        .onChange(of: store.sources.map(\.id)) { _, ids in
+            if case .source(let id) = selection, !ids.contains(id) { selection = .overview }
+        }
+        .frame(minWidth: 820, minHeight: 520)
         .alert("Dashi", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) { Button("OK") { store.error = nil } } message: { Text(store.error ?? "") }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             now = .now
@@ -116,138 +69,169 @@ struct ContentView: View {
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
         .onChange(of: store.scanning) { _, scanning in if !scanning { now = .now } }
     }
-}
 
-private extension PackageKind {
-    var symbol: String {
-        switch self { case .workflow: "point.3.connected.trianglepath.dotted"; case .coach: "figure.mind.and.body"; case .task: "checkmark.circle"; case .conversation: "bubble.left.and.bubble.right"; case .opportunity: "lightbulb" }
-    }
-}
-
-struct StatusCard: View {
-    let item: DashboardItem
-    let now: Date
-    @State private var showIssue = false
-    private var statusColor: Color {
-        if item.stale || !item.diagnostics.isEmpty { return .orange }
-        switch item.status {
-        case "blocked": return .orange
-        case "completed": return .green
-        case "active": return .teal
-        default: return .secondary
-        }
-    }
-    private var statusLabel: String {
-        if item.stale { return "Stale" }
-        if !item.diagnostics.isEmpty && item.status == "Unavailable" { return "Unable to read" }
-        return item.status.capitalized
-    }
-    private var dateLabel: String {
-        if item.lastEvent == nil { return "State updated" }
-        if item.lastEvent == item.lastRun, let outcome = item.outcome { return "Last run · \(outcome)" }
-        return "Last completion"
-    }
-    private func dueChip(_ due: DueState) -> some View {
-        let color: Color = switch due {
-        case .overdue: .orange
-        case .due: .yellow
-        case .met: .green
-        }
-        return Text(due.label)
-            .font(.caption.weight(.semibold)).lineLimit(1)
-            .padding(.horizontal, 9).padding(.vertical, 5)
-            .foregroundStyle(color)
-            .background(color.opacity(0.12), in: Capsule())
-            .help("Calendar target in " + (item.cadence?.zone.identifier ?? ""))
-    }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label(item.typeName, systemImage: item.kind?.symbol ?? "exclamationmark.circle")
-                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                Spacer()
-                if !item.diagnostics.isEmpty {
-                    Button("Show issues", systemImage: "exclamationmark.triangle.fill") { showIssue = true }
-                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.orange)
-                        .help(item.diagnostics.joined(separator: "\n"))
+    private var sidebar: some View {
+        List(selection: Binding(get: { selection }, set: { if let value = $0 { selection = value } })) {
+            Label("Overview", systemImage: "square.grid.2x2").tag(DashboardSelection.overview)
+            Label("Needs Attention", systemImage: "exclamationmark.circle").badge(count(.needsAttention)).tag(DashboardSelection.needsAttention)
+            Label("Due", systemImage: "calendar").badge(count(.due)).tag(DashboardSelection.due)
+            Label("In Progress", systemImage: "circle.lefthalf.filled").tag(DashboardSelection.inProgress)
+            Label("Archived", systemImage: "archivebox").tag(DashboardSelection.archived)
+            Section("Sources") {
+                ForEach(store.sources) { source in
+                    Label(URL(fileURLWithPath: source.path).lastPathComponent, systemImage: source.problem == nil ? "folder" : "folder.badge.questionmark")
+                        .help(source.problem.map { "\(source.path)\n\($0)" } ?? source.path)
+                        .tag(DashboardSelection.source(source.id))
+                        .contextMenu {
+                            Button("Reconnect…") { store.chooseFolder(replacing: source.id) }
+                            Button("Remove Source", role: .destructive) { store.remove(source.id) }
+                        }
                 }
-                Menu {
-                    if let title = item.runPromptTitle, let prompt = item.runPrompt {
-                        Button(title) {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(prompt, forType: .string)
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem { if store.scanning { ProgressView().controlSize(.small) } }
+        ToolbarItem {
+            Picker("Profile", selection: $profile) {
+                Text("All Profiles").tag(PackageKind?.none)
+                Divider()
+                ForEach(PackageKind.allCases, id: \.self) { Text($0.pluralName).tag(Optional($0)) }
+            }.pickerStyle(.menu).help("Filter by profile").accessibilityLabel("Profile")
+                // The pop-up button otherwise sits against the edges of the toolbar capsule.
+                .padding(.horizontal, 5)
+        }
+        ToolbarItem {
+            Menu("Sort", systemImage: "arrow.up.arrow.down") {
+                Picker("Sort By", selection: $ordering) {
+                    ForEach(CardOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.inline)
+            }.help("Sort by \(ordering.rawValue)")
+        }
+        ToolbarItem { Button("Refresh", systemImage: "arrow.clockwise") { store.refresh() }.keyboardShortcut("r").help("Refresh") }
+        ToolbarItem { Button("Add Folder", systemImage: "folder.badge.plus") { store.chooseFolder() }.help("Add source folder") }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if store.sources.isEmpty {
+            ContentUnavailableView {
+                Label("Your personal dashboard", systemImage: "rectangle.3.group")
+            } description: { Text("Drop folders here to see where everything stands.") }
+            actions: { Button("Add Folder…") { store.chooseFolder() } }
+        } else {
+            let sections = query.sections(of: store.items)
+            if sections.isEmpty { emptyState } else { grid(sections) }
+        }
+    }
+
+    private func isExpanded(_ section: DashboardSection) -> Bool {
+        // A search match must not hide behind the collapsed section.
+        section.kind != .finished || finishedExpanded || !search.isEmpty
+    }
+
+    private var columns: Int { max(1, Int((gridWidth + Self.spacing) / (Self.cardWidth + Self.spacing))) }
+
+    private func grid(_ sections: [DashboardSection]) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    ForEach(sections) { section in
+                        VStack(alignment: .leading, spacing: 10) {
+                            header(section)
+                            if isExpanded(section) {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cardWidth, maximum: 440), spacing: Self.spacing)], alignment: .leading, spacing: Self.spacing) {
+                                    ForEach(section.items) { item in card(item, in: sections, proxy: proxy) }
+                                }
+                            }
                         }
                     }
-                    if let prompt = item.statusPrompt {
-                        Button("Copy Status Prompt") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(prompt, forType: .string)
-                        }
-                    }
-                    Divider()
-                    Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.folder]) }
-                    if !item.diagnostics.isEmpty { Button("Show Read Errors…") { showIssue = true } }
-                } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Actions for \(item.name)")
-            }
-            Text(item.name).font(.headline).lineLimit(2)
-                .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
-                .help("\(item.name)\n\(item.folder.path)")
-            HStack(spacing: 8) {
-                Text(statusLabel).font(.caption.weight(.semibold))
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .foregroundStyle(statusColor)
-                    .background(statusColor.opacity(0.10), in: Capsule())
-                if let detail = item.attentionReason {
-                    Label(detail, systemImage: "exclamationmark.circle.fill")
-                        .font(.caption).foregroundStyle(.orange).lineLimit(1)
-                        .accessibilityLabel("Needs attention: \(detail)").help(detail)
                 }
-                if let due = item.dueState(now: now) { dueChip(due) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+                .padding(24)
             }
-            if item.summary != "Unavailable" && !item.summary.isEmpty {
-                Text(item.summary).font(.callout).lineLimit(3).help(item.summary)
-            }
-            if !item.blockers.isEmpty {
-                Label(item.blockers.joined(separator: " · "), systemImage: "pause.circle")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    .help(item.blockers.joined(separator: "\n"))
-            }
-            Divider()
-            HStack {
-                Text(dateLabel).foregroundStyle(.secondary)
-                Spacer()
-                if let date = item.lastEvent ?? item.modified {
-                    Text(date, format: .dateTime.month(.abbreviated).day().year())
-                        .help("\(dateLabel): \(date.formatted())")
-                } else { Text("Not recorded").foregroundStyle(.secondary) }
-            }.font(.caption)
-            if let outcome = item.outcome, let run = item.lastRun {
-                if run != item.lastEvent {
-                    Text("Last run: \(outcome) · \(run.formatted())").font(.caption).foregroundStyle(.secondary)
-                } else if let completed = item.lastCompleted, completed != run {
-                    Text("Last completion: \(completed.formatted())").font(.caption).foregroundStyle(.secondary)
-                }
-                if let success = item.lastSuccess, success != run {
-                    Text("Last success: \(success.formatted())").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.06)) }
-        .accessibilityElement(children: .contain)
-        .popover(isPresented: $showIssue) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Work item issues").font(.headline)
-                if item.stale { Text("Showing the last readable status.") }
-                ForEach(item.diagnostics, id: \.self) { Text($0) }
-            }.padding().frame(width: 320).textSelection(.enabled)
+            // The inspector narrows the grid, which can push the selected card out of view.
+            .onChange(of: columns) { if let selectedID { proxy.scrollTo(selectedID) } }
         }
     }
+
+    @ViewBuilder private func header(_ section: DashboardSection) -> some View {
+        switch section.kind {
+        case .results: EmptyView()
+        case .finished:
+            Button { if search.isEmpty { withAnimation { finishedExpanded.toggle() } } } label: {
+                HStack(spacing: 6) {
+                    Text(section.kind.rawValue).font(.headline)
+                    Text(section.items.count, format: .number).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded(section) ? 90 : 0))
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Finished, \(section.items.count) items")
+            .accessibilityValue(isExpanded(section) ? "Expanded" : "Collapsed")
+            .accessibilityAddTraits(.isHeader)
+        default:
+            HStack(spacing: 6) {
+                Text(section.kind.rawValue).font(.headline).accessibilityAddTraits(.isHeader)
+                if section.issueCount > 0 {
+                    Text("\(section.issueCount) with issues").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func card(_ item: DashboardItem, in sections: [DashboardSection], proxy: ScrollViewProxy) -> some View {
+        ItemCard(item: item, now: now, selected: item.id == selectedID, focused: item.id == focusedID) {
+            focusedID = item.id
+            selectedID = item.id
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focusedID, equals: item.id)
+        .onKeyPress(keys: [.return, .space]) { _ in selectedID = item.id; return .handled }
+        .onKeyPress(.escape) {
+            guard selectedID != nil else { return .ignored }
+            selectedID = nil
+            return .handled
+        }
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+            let grid = GridNavigation(sections: sections.filter(isExpanded).map { $0.items.map(\.id) }, columns: columns)
+            let step: GridNavigation.Direction = switch press.key { case .upArrow: .up; case .downArrow: .down; case .leftArrow: .left; default: .right }
+            guard let target = grid.target(from: item.id, step) else { return .ignored }
+            // The grid is lazy, so a card outside the viewport must exist before it can take focus.
+            proxy.scrollTo(target)
+            Task { focusedID = target }
+            if selectedID != nil { selectedID = target }
+            return .handled
+        }
+    }
+
+    private var emptyState: some View {
+        let (title, symbol): (String, String) = switch selection {
+        case .needsAttention: ("Nothing needs attention", "checkmark.circle")
+        case .due: ("Nothing is due", "calendar")
+        case .inProgress: ("Nothing in progress", "circle.lefthalf.filled")
+        case .archived: ("No archived work", "archivebox")
+        default: ("No items found", "doc.text.magnifyingglass")
+        }
+        let filtered = profile != nil || !search.isEmpty
+        return ContentUnavailableView {
+            Label(filtered ? "No matching items" : title, systemImage: filtered ? "magnifyingglass" : symbol)
+        } description: {
+            if filtered { Text("Nothing in \(self.title) matches your search and profile filter.") }
+        } actions: {
+            if filtered { Button("Clear Filters") { profile = nil; search = "" } }
+        }
+    }
+
+    private var selectedItem: DashboardItem? { store.items.first { $0.id == selectedID } }
+    private var inspectorPresented: Binding<Bool> {
+        Binding(get: { selectedItem != nil }, set: { if !$0 { selectedID = nil } })
+    }
 }
+
 struct SourceSettings: View {
     @EnvironmentObject var store: DashboardStore
     var body: some View {

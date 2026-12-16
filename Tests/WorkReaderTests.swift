@@ -111,11 +111,11 @@ final class WorkReaderTests: XCTestCase {
         let memory = folder.appendingPathComponent("MEMORY.md")
         try FileManager.default.removeItem(at: memory)
         try put(folder, "memory.md", "# Memory")
-        XCTAssertTrue(try XCTUnwrap(PackageReader.read(folder)).attention)
+        XCTAssertTrue(try XCTUnwrap(PackageReader.read(folder)).hasIssues)
         try FileManager.default.removeItem(at: folder.appendingPathComponent("memory.md"))
         try put(root, "external.md", "Private")
         try FileManager.default.createSymbolicLink(at: memory, withDestinationURL: root.appendingPathComponent("external.md"))
-        XCTAssertTrue(try XCTUnwrap(PackageReader.read(folder)).attention)
+        XCTAssertTrue(try XCTUnwrap(PackageReader.read(folder)).hasIssues)
     }
 
     func testAttentionBlockersAndArchive() throws {
@@ -137,7 +137,7 @@ final class WorkReaderTests: XCTestCase {
         XCTAssertEqual(record.blockers, ["Awaiting access"])
         XCTAssertTrue(record.isArchived)
         let blocked = try item("blocked", state: "status: blocked\nnext_action: Retry\nblockers: [Service unavailable]")
-        XCTAssertFalse(try XCTUnwrap(PackageReader.read(blocked)).attention)
+        XCTAssertFalse(try XCTUnwrap(PackageReader.read(blocked)).needsAttention)
     }
 
     func testCalendarWeekActivationAndResume() throws {

@@ -8,6 +8,11 @@ struct WorkCadence: Sendable {
     let start: Date
     let resumed: Date?
     let event: Date?
+    var basis = "completion"
+
+    var frequencyLabel: String {
+        switch period { case .day: "Daily"; case .month: "Monthly"; default: "Weekly" }
+    }
 
     func state(at now: Date) -> DueState? {
         let anchor = resumed ?? start
@@ -84,6 +89,27 @@ enum PackageReader {
         }
     }
 
+    private static let supportingDirectories = ["artifacts", "references", "assets", "scripts", "deployments"]
+
+    /// Lists file names only. Never opens the files or follows symbolic links.
+    static func supportingFiles(in folder: URL, limit: Int = 200) -> (files: [SupportingFile], more: Bool) {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]
+        var files: [SupportingFile] = []
+        var more = false
+        for directory in supportingDirectories {
+            let root = folder.appendingPathComponent(directory)
+            guard let values = try? root.resourceValues(forKeys: keys), values.isDirectory == true, values.isSymbolicLink != true,
+                  let found = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys),
+                                                             options: [.skipsHiddenFiles, .skipsPackageDescendants, .producesRelativePathURLs]) else { continue }
+            for case let url as URL in found {
+                guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+                guard files.count < limit else { more = true; break }
+                files.append(.init(url: url.absoluteURL, path: directory + "/" + url.relativePath))
+            }
+        }
+        return (files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }, more)
+    }
+
     /// Full discovery and individual refreshes use the same work/v1 checks.
     static func read(_ folder: URL, names supplied: Set<String>? = nil) -> DashboardItem? {
         let id = folder.lastPathComponent
@@ -126,19 +152,21 @@ enum PackageReader {
             guard item.kind != nil else { throw ReadError("Missing or invalid metadata.kind in SKILL.md.") }
             item.name = metadata["title"]?.field ?? id
             if header.fields["name"]?.field != id { item.diagnostics.append("SKILL.md name must match \(id).") }
-            if header.fields["description"]?.field == nil || header.body.isEmpty {
+            item.purpose = header.fields["description"]?.field
+            if item.purpose == nil || header.body.isEmpty {
                 item.diagnostics.append("SKILL.md needs a description and Markdown instructions.")
             }
             if metadata.mapping?.contains(where: { $0.value.tag.rawValue != Tag.Name.str.rawValue }) == true {
                 item.diagnostics.append("SKILL.md metadata values must be strings.")
             }
-            let allowed: Set<String> = ["references", "scripts", "assets", "artifacts", "deployments"]
+            let allowed = Set(supportingDirectories)
             let extras = names.subtracting(["SKILL.md", "STATE.md", "MEMORY.md"]).filter { name in
                 guard allowed.contains(name) else { return true }
                 let url = folder.appendingPathComponent(name)
                 return (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
             }
             if !extras.isEmpty { item.diagnostics.append("Unexpected root entries: " + extras.sorted().joined(separator: ", ")) }
+            (item.supportingFiles, item.hasMoreSupportingFiles) = supportingFiles(in: folder)
 
             let state = try core("STATE.md")
             item.stateURL = state
@@ -158,6 +186,8 @@ private extension DashboardItem {
         let fields = doc.fields
         let markdown = StateDocument(doc.body)
         sections = markdown.sections
+        stateIntro = markdown.preamble.components(separatedBy: .newlines).filter { !$0.hasPrefix("# ") }
+            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         if doc.body.isEmpty { diagnostics.append("STATE.md needs a Markdown body.") }
         if let value = fields["status"]?.field,
            ["ready", "active", "paused", "blocked", "completed", "abandoned"].contains(value) {
@@ -165,14 +195,11 @@ private extension DashboardItem {
         } else {
             diagnostics.append("Missing or invalid STATE.md status.")
         }
-        let closed = status == "completed" || status == "abandoned"
-        if closed {
+        if isClosed {
             if fields["next_action"] != nil || fields["blockers"] != nil {
                 diagnostics.append("Omit next_action and blockers for closed work.")
             }
-            summary = markdown.section("Verified progress") ?? markdown.preamble
-                .components(separatedBy: .newlines).filter { !$0.hasPrefix("# ") }.joined(separator: "\n")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            summary = markdown.section("Verified progress") ?? stateIntro
         } else if let next = fields["next_action"]?.field {
             summary = next
         } else {
@@ -223,6 +250,8 @@ private extension DashboardItem {
     }
 
     mutating func readCadence(_ metadata: Node, _ fields: Node) {
+        cadenceConfigured = ["cadence_frequency", "cadence_basis", "cadence_timezone"].contains { metadata[$0] != nil }
+            || ["cadence_started_at", "cadence_resumed_at"].contains { fields[$0] != nil }
         guard ["cadence_frequency", "cadence_basis", "cadence_timezone"].contains(where: { metadata[$0] != nil }) else {
             if fields["cadence_started_at"] != nil || fields["cadence_resumed_at"] != nil {
                 diagnostics.append("Cadence timestamps require a cadence definition.")
@@ -243,6 +272,6 @@ private extension DashboardItem {
             return
         }
         cadence = WorkCadence(period: period, zone: zone, start: start, resumed: resumed,
-                              event: basis == "success" ? lastSuccess : lastCompleted)
+                              event: basis == "success" ? lastSuccess : lastCompleted, basis: basis)
     }
 }

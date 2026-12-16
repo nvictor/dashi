@@ -22,6 +22,18 @@ struct StateSection: Identifiable, Sendable {
     var title: String
     var body: String
 }
+struct SupportingFile: Identifiable, Sendable {
+    var id: String { path }
+    var url: URL
+    /// Path relative to the work item folder.
+    var path: String
+    var directory: String { String(path.prefix { $0 != "/" }) }
+}
+struct CopyPrompt: Identifiable, Sendable {
+    var id: String { title }
+    var title: String
+    var text: String
+}
 struct DashboardItem: Identifiable, Sendable {
     var id: String { folder.path }
     var folder: URL
@@ -30,7 +42,13 @@ struct DashboardItem: Identifiable, Sendable {
     var kind: PackageKind?
     var status = "Unavailable"
     var summary = "Unavailable"
+    /// The description in SKILL.md.
+    var purpose: String?
+    /// STATE.md text before its first section, without the document title.
+    var stateIntro = ""
     var sections: [StateSection] = []
+    var supportingFiles: [SupportingFile] = []
+    var hasMoreSupportingFiles = false
     var diagnostics: [String] = []
     var attentionReason: String?
     var modified: Date?
@@ -43,6 +61,8 @@ struct DashboardItem: Identifiable, Sendable {
     var lastSuccess: Date?
     var lastCompleted: Date?
     var cadence: WorkCadence?
+    /// True even when the cadence fields are invalid and `cadence` is nil.
+    var cadenceConfigured = false
     var lastEvent: Date?
     var stale = false
     var typeName: String { kind?.rawValue ?? "Issue" }
@@ -51,7 +71,38 @@ struct DashboardItem: Identifiable, Sendable {
     func dueRank(now: Date) -> Int {
         dueState(now: now)?.rawValue ?? 3
     }
-    var attention: Bool { attentionReason != nil || !diagnostics.isEmpty }
+    var needsAttention: Bool { attentionReason != nil }
+    var hasIssues: Bool { stale || !diagnostics.isEmpty }
+    var isClosed: Bool { status == "completed" || status == "abandoned" }
+    /// Closed work that reads cleanly. Items with issues stay out so they are never collapsed away.
+    var isFinished: Bool { isClosed && !isArchived && !hasIssues }
+    var isInProgress: Bool { status == "active" && !cadenceConfigured }
+    func isDue(now: Date) -> Bool {
+        let due = dueState(now: now)
+        return due == .due || due == .overdue
+    }
+    var nextAction: String? {
+        isClosed || summary.isEmpty || summary == "Unavailable" ? nil : summary
+    }
+    /// The one line under a card's title.
+    var cardLine: String? {
+        if let text = attentionReason ?? nextAction { return text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        if let issue = diagnostics.first { return issue }
+        guard isClosed else { return nil }
+        let line = summary.components(separatedBy: .newlines)
+            .map { $0.replacingOccurrences(of: #"^\s*(?:[-*+]|\d+\.|#+)\s+"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
+        return line.map { text in (try? AttributedString(markdown: text)).map { String($0.characters) } ?? text }
+    }
+    func stateLabel(now: Date) -> String {
+        if stale { return "Stale" }
+        if status == "Unavailable" { return "Unable to read" }
+        if !diagnostics.isEmpty { return status.capitalized + " · Has issues" }
+        guard let due = dueState(now: now) else { return status.capitalized }
+        return status == "blocked" ? "Blocked · " + due.label : due.label
+    }
+    func metadataLine(now: Date) -> String { typeName + " · " + stateLabel(now: now) }
     func dueState(now: Date = .now) -> DueState? {
         guard !stale, diagnostics.isEmpty, ["ready", "active", "blocked"].contains(status) else { return nil }
         return cadence?.state(at: now)
@@ -87,6 +138,14 @@ struct DashboardItem: Identifiable, Sendable {
     var statusPrompt: String? {
         guard !stale, diagnostics.isEmpty, kind != nil else { return nil }
         return "This is read-only: do not run or resume anything and do not modify any file. \(workFiles) Report current status, next action, blockers and any missing information."
+    }
+
+    /// Every eligible prompt. The first one is the card's copy icon.
+    var prompts: [CopyPrompt] {
+        var result: [CopyPrompt] = []
+        if let title = runPromptTitle, let text = runPrompt { result.append(.init(title: title, text: text)) }
+        if let text = statusPrompt { result.append(.init(title: "Copy Status Prompt", text: text)) }
+        return result
     }
 
     /// Sort order for the "Status" card ordering: most urgent first, terminal and unknown last.

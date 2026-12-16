@@ -26,7 +26,7 @@ extension WorkReaderTests {
                       "---\nstatus: active\nstatus: completed\n---\n# State"] {
             try put(folder, "STATE.md", state + "\n## Next action\nRun")
             let record = try XCTUnwrap(PackageReader.read(folder))
-            XCTAssertTrue(record.attention)
+            XCTAssertTrue(record.hasIssues)
             XCTAssertEqual(record.statusRank, 0)
             XCTAssertNil(record.runPrompt)
         }
@@ -111,14 +111,14 @@ extension WorkReaderTests {
         let folder = root.appendingPathComponent("old")
         try put(folder, "manifest.json", "{")
         let broken = try XCTUnwrap(PackageReader.read(folder))
-        XCTAssertTrue(broken.attention)
+        XCTAssertTrue(broken.hasIssues)
         XCTAssertNil(broken.runPrompt)
         let unsafe = try item()
         let definition = unsafe.appendingPathComponent("SKILL.md")
         try FileManager.default.moveItem(at: definition, to: root.appendingPathComponent("outside.md"))
         try FileManager.default.createSymbolicLink(at: definition, withDestinationURL: root.appendingPathComponent("outside.md"))
         let record = try XCTUnwrap(PackageReader.read(unsafe))
-        XCTAssertTrue(record.attention)
+        XCTAssertTrue(record.hasIssues)
         XCTAssertNil(record.runPrompt)
         XCTAssertNil(record.statusPrompt)
     }
