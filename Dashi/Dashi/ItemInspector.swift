@@ -4,18 +4,21 @@ struct ItemInspector: View {
     let item: DashboardItem
     let now: Date
     let close: () -> Void
+    @State private var copies = 0
+    @State private var copied = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(spacing: 10) {
+                        ItemBadge(item: item, now: now, size: 34)
                         Text(item.name).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button("Close Details", systemImage: "xmark", action: close)
                             .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help("Close details")
                     }
-                    Text(item.metadataLine(now: now)).foregroundStyle(.secondary)
+                    Text(item.metadataLine(now: now)).foregroundStyle(.secondary).padding(.top, 2)
                 }
                 if item.hasIssues {
                     field("Issues") {
@@ -23,9 +26,8 @@ struct ItemInspector: View {
                         ForEach(item.diagnostics, id: \.self) { Text($0) }
                     }
                 }
+                action
                 if let purpose = item.purpose { Text(purpose) }
-                if let attention = item.attentionReason { field("Needs attention") { Text(attention) } }
-                if let next = item.nextAction { field("Next action") { Text(next) } }
                 if !item.blockers.isEmpty {
                     field("Blockers") { ForEach(item.blockers, id: \.self) { Text($0) } }
                 }
@@ -39,6 +41,35 @@ struct ItemInspector: View {
         }
         .accessibilityLabel("Details for \(item.name)")
         .onExitCommand(perform: close)
+    }
+
+    @ViewBuilder private var action: some View {
+        if let lead = item.attentionReason ?? item.nextAction {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.needsAttention ? "Needs attention" : "Next action").font(.caption.weight(.semibold))
+                        .foregroundStyle(item.tint(now: now) ?? .secondary).accessibilityAddTraits(.isHeader)
+                    Text(lead).font(.headline)
+                    if item.needsAttention, let next = item.nextAction { Text("Then: " + next).font(.callout).foregroundStyle(.secondary) }
+                }
+                if let prompt = item.prompts.first {
+                    Button {
+                        prompt.copy()
+                        copies += 1
+                    } label: {
+                        Label(copied ? "Copied" : prompt.title, systemImage: copied ? "checkmark" : "doc.on.doc").frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                        .task(id: copies) {
+                            guard copies > 0 else { return }
+                            copied = true
+                            try? await Task.sleep(for: .seconds(1.5))
+                            if !Task.isCancelled { copied = false }
+                        }
+                }
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background((item.tint(now: now) ?? .secondary).opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        }
     }
 
     private func field(_ title: String, @ViewBuilder content: () -> some View) -> some View {

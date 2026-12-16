@@ -7,11 +7,12 @@ Drop a folder to see the status and latest updates across your workflows, coache
 ![Dashi dashboard](docs/demo.png)
 
 - Overview groups work into Needs Attention, Due and Other Work. Finished work stays collapsed at the bottom.
+- Switch between Timeline and Cards in the toolbar. Timeline plots each item from its last activity to now, with the time left before a deadline and how long work has been overdue.
 - The sidebar also opens Needs Attention, Due, In Progress, Archived and each source folder. In Progress lists active work without a cadence. Archived lists items with `archived_at`.
 - Filter by profile, search by name, and sort by Most Recent, Status or Due within each section.
-- Each card shows a title, one line with the attention request or next action, and its profile and state.
-- Select a card to see its description, blockers, cadence, dates, progress notes, supporting files and any issues. Arrow keys move between cards, Return opens details and Escape closes them.
-- Use the copy icon for the item's main prompt: coaching, running tasks, starting or resuming workflows, resuming conversations, or evaluating opportunities. Finished work offers a status prompt only. Right-click for every available prompt.
+- Each item shows its profile symbol, a title, one line with the attention request or next action, and its state or deadline. Cards also show the last activity. Recurring work has a ring that fills as the day, week or month passes.
+- Select an item to see its attention request or next action with a button to copy the main prompt, plus its description, blockers, cadence, dates, progress notes, supporting files and any issues. Arrow keys move between items, Return opens details and Escape closes them.
+- Use a card's copy icon for the same prompt: coaching, running tasks, starting or resuming workflows, resuming conversations, or evaluating opportunities. Finished work offers a status prompt only. Right-click for every available prompt.
 - Due uses calendar targets in each item's time zone, across all profiles.
 - Cards refresh automatically when files change.
 - Local and read-only. No AI or account required.

@@ -18,16 +18,24 @@ struct ItemCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(item.name).font(.headline).lineLimit(1)
-            // Keeps cards the same height when an item has nothing to show here.
-            Text(item.cardLine ?? " ").font(.callout).lineLimit(1)
-            Text(item.metadataLine(now: now)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                .padding(.trailing, 24).padding(.top, 4)
+            HStack(spacing: 10) {
+                ItemBadge(item: item, now: now)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name).font(.headline).lineLimit(1)
+                    // Keeps cards the same height when an item has nothing to show here.
+                    Text(item.cardLine ?? " ").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            HStack(spacing: 5) {
+                Text(item.urgency(now: now)).fontWeight(.medium).foregroundStyle(item.tint(now: now) ?? .secondary)
+                if let last = item.lastActivity { Text("· " + last.formatted(.relative(presentation: .named))).foregroundStyle(.secondary) }
+            }.font(.caption).lineLimit(1).padding(.trailing, 24).padding(.top, 4)
         }
         .truncationMode(.tail)
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.08)) }
         .contentShape(Rectangle())
         .overlay {
             // The system focus ring keeps its old width when the inspector reflows the grid.
@@ -79,9 +87,7 @@ struct ItemCard: View {
     }
 
     private func copy(_ prompt: CopyPrompt) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(prompt.text, forType: .string)
+        prompt.copy()
         copies += 1
-        AccessibilityNotification.Announcement("Prompt copied").post()
     }
 }

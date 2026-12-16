@@ -7,6 +7,8 @@ struct ContentView: View {
     @State private var selection = DashboardSelection.overview
     @State private var profile: PackageKind?
     @State private var search = ""
+    @AppStorage("view") private var mode = ViewMode.timeline
+    private enum ViewMode: String { case cards, timeline }
     @State private var ordering = CardOrder.recent
     @State private var finishedExpanded = false
     @State private var selectedID: String?
@@ -73,7 +75,7 @@ struct ContentView: View {
     private var sidebar: some View {
         List(selection: Binding(get: { selection }, set: { if let value = $0 { selection = value } })) {
             Label("Overview", systemImage: "square.grid.2x2").badge(count(.overview)).tag(DashboardSelection.overview)
-            Label("Needs Attention", systemImage: "exclamationmark.circle").badge(count(.needsAttention)).tag(DashboardSelection.needsAttention)
+            Label("Needs Attention", systemImage: "exclamationmark.circle").listItemTint(.orange).badge(count(.needsAttention)).tag(DashboardSelection.needsAttention)
             Label("Due", systemImage: "calendar").badge(count(.due)).tag(DashboardSelection.due)
             Label("In Progress", systemImage: "circle.lefthalf.filled").badge(count(.inProgress)).tag(DashboardSelection.inProgress)
             Label("Archived", systemImage: "archivebox").badge(count(.archived)).tag(DashboardSelection.archived)
@@ -93,6 +95,12 @@ struct ContentView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker("View", selection: $mode) {
+                Label("Cards", systemImage: "square.grid.2x2").tag(ViewMode.cards)
+                Label("Timeline", systemImage: "chart.bar.xaxis").tag(ViewMode.timeline)
+            }.pickerStyle(.segmented).labelStyle(.titleAndIcon).help("Show work as cards or on a timeline")
+        }
         ToolbarItem { if store.scanning { ProgressView().controlSize(.small) } }
         ToolbarItem {
             Picker("Profile", selection: $profile) {
@@ -122,7 +130,7 @@ struct ContentView: View {
             actions: { Button("Add Folder…") { store.chooseFolder() } }
         } else {
             let sections = query.sections(of: store.items)
-            if sections.isEmpty { emptyState } else { grid(sections) }
+            if sections.isEmpty { emptyState } else if mode == .timeline { timeline(sections) } else { grid(sections) }
         }
     }
 
@@ -157,6 +165,39 @@ struct ContentView: View {
         }
     }
 
+    private var labelWidth: CGFloat { min(250, max(170, gridWidth * 0.34)) }
+
+    private func timeline(_ sections: [DashboardSection]) -> some View {
+        VStack(spacing: 0) {
+            TimelineHeader(now: now, labelWidth: labelWidth).padding(.horizontal, 16).padding(.vertical, 6)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(sections) { section in
+                            header(section).padding(.leading, 10).padding(.top, 16).padding(.bottom, 4)
+                            if isExpanded(section) {
+                                ForEach(section.items) { item in
+                                    navigable(item, in: sections, columns: 1, proxy: proxy) {
+                                        TimelineRow(item: item, now: now, labelWidth: labelWidth, selected: item.id == selectedID, focused: item.id == focusedID) {
+                                            focusedID = item.id
+                                            selectedID = item.id
+                                        }
+                                    }.id(item.id)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.bottom, 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background { TimelineGrid(now: now, labelWidth: labelWidth) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+                    .padding(.horizontal, 16)
+                }
+            }
+        }
+    }
+
     @ViewBuilder private func header(_ section: DashboardSection) -> some View {
         switch section.kind {
         case .results: EmptyView()
@@ -184,10 +225,16 @@ struct ContentView: View {
     }
 
     private func card(_ item: DashboardItem, in sections: [DashboardSection], proxy: ScrollViewProxy) -> some View {
-        ItemCard(item: item, now: now, selected: item.id == selectedID, focused: item.id == focusedID) {
-            focusedID = item.id
-            selectedID = item.id
+        navigable(item, in: sections, columns: columns, proxy: proxy) {
+            ItemCard(item: item, now: now, selected: item.id == selectedID, focused: item.id == focusedID) {
+                focusedID = item.id
+                selectedID = item.id
+            }
         }
+    }
+
+    private func navigable(_ item: DashboardItem, in sections: [DashboardSection], columns: Int, proxy: ScrollViewProxy, @ViewBuilder content: () -> some View) -> some View {
+        content()
         .focusable()
         .focusEffectDisabled()
         .focused($focusedID, equals: item.id)

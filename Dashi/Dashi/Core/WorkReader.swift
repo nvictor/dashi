@@ -17,9 +17,7 @@ struct WorkCadence: Sendable {
     func state(at now: Date) -> DueState? {
         let anchor = resumed ?? start
         guard now >= anchor else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        calendar.firstWeekday = 2
+        let calendar = calendar
         guard let current = calendar.dateInterval(of: period, for: now),
               let initial = calendar.dateInterval(of: period, for: anchor) else { return nil }
         // A completion before a same-period pause still counts.
@@ -29,6 +27,42 @@ struct WorkCadence: Sendable {
               let prior = calendar.date(byAdding: period, value: -1, to: current.start) else { return .due }
         if let event, event >= prior, event < current.start { return .due }
         return .overdue
+    }
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
+    func currentPeriod(at now: Date) -> DateInterval? { calendar.dateInterval(of: period, for: now) }
+
+    /// End of the first full period that passed without a completion.
+    func overdueSince(now: Date) -> Date? {
+        guard state(at: now) == .overdue else { return nil }
+        let calendar = calendar, anchor = resumed ?? start
+        guard let initial = calendar.dateInterval(of: period, for: anchor) else { return nil }
+        var missed = anchor == initial.start ? anchor : initial.end
+        if let event, event >= start, let last = calendar.dateInterval(of: period, for: event) { missed = max(missed, last.end) }
+        return calendar.dateInterval(of: period, for: missed)?.end
+    }
+
+    /// Deadlines read in the item's own time zone, like the due state itself.
+    func deadlineLabel(at now: Date) -> String? {
+        var style = Date.FormatStyle.dateTime
+        style.timeZone = zone
+        func day(_ date: Date) -> String {
+            date.formatted(abs(date.timeIntervalSince(now)) < 7 * 86_400 ? style.weekday(.wide) : style.month(.abbreviated).day())
+        }
+        switch state(at: now) {
+        case .overdue: return overdueSince(now: now).map { "Overdue since " + day($0) }
+        case .due:
+            guard let end = currentPeriod(at: now)?.end else { return nil }
+            let last = end.addingTimeInterval(-1)
+            return calendar.isDate(last, inSameDayAs: now) ? "Due today" : "Due " + day(last)
+        default: return nil
+        }
     }
 }
 
