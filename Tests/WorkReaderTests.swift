@@ -58,7 +58,28 @@ final class WorkReaderTests: XCTestCase {
             XCTAssertFalse(try XCTUnwrap(record.runPrompt).contains("runner.md"))
             XCTAssertTrue(try XCTUnwrap(record.statusPrompt).contains("read-only"))
         }
-        XCTAssertEqual(Discovery.scan([root, root]).count, 5)
+        XCTAssertEqual(Discovery.scan([root, root]).count, PackageKind.allCases.count)
+    }
+
+    func testProjectPromptsAndFocus() throws {
+        let folder = try item("cookbook", kind: "project")
+        for status in ["ready", "active", "paused", "blocked"] {
+            let blockers = status == "blocked" ? "\nblockers: [No kitchen]" : ""
+            try put(folder, "STATE.md", "---\nstatus: \(status)\nnext_action: Compare structures.\(blockers)\n---\n# State\n\n## Current focus\nFind a structure.\n\n## Milestones\n- Open: one tested chapter")
+            let record = try XCTUnwrap(PackageReader.read(folder))
+            XCTAssertTrue(record.diagnostics.isEmpty, "\(record.diagnostics)")
+            XCTAssertEqual(record.kind?.pluralName, "Projects")
+            XCTAssertEqual(record.nextAction, "Compare structures.")
+            XCTAssertEqual(record.sections.map(\.title), ["Current focus", "Milestones"])
+            XCTAssertEqual(record.runPromptTitle, status == "ready" ? "Copy Start Prompt" : "Copy Resume Prompt")
+            let prompt = try XCTUnwrap(record.runPrompt)
+            XCTAssertEqual(prompt.contains("Start the project."), status == "ready")
+            XCTAssertEqual(prompt.contains("Treat proposals as undecided"), status != "ready")
+        }
+        try put(folder, "STATE.md", "---\nstatus: completed\n---\n# State\n\nPublished.")
+        let closed = try XCTUnwrap(PackageReader.read(folder))
+        XCTAssertTrue(closed.isFinished)
+        XCTAssertNil(closed.runPrompt)
     }
 
     func testUnversionedWorkflowsAreIssuesOnly() throws {
@@ -93,7 +114,7 @@ final class WorkReaderTests: XCTestCase {
         let broken = try item("bad-skill")
         try put(broken, "SKILL.md", "---\nmetadata:\n  format: work/v1\n  kind: [\n---\nBody")
         _ = try item("duplicate", state: "status: active\nstatus: completed")
-        _ = try item("invalid", kind: "project")
+        _ = try item("invalid", kind: "automation")
         _ = try item("closed", state: "status: completed\nnext_action: Resume")
         _ = try item("unavailable", state: "status: blocked\nnext_action: Wait")
         let missing = try item("missing")

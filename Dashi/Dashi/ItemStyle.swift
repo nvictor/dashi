@@ -4,6 +4,7 @@ extension PackageKind {
     var symbol: String {
         switch self {
         case .workflow: "point.topleft.down.to.point.bottomright.curvepath"
+        case .project: "map"
         case .coach: "graduationcap"
         case .task: "checklist"
         case .conversation: "bubble.left.and.bubble.right"

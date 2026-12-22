@@ -1,7 +1,7 @@
 import Foundation
 
 enum PackageKind: String, CaseIterable, Codable, Sendable {
-    case workflow = "Workflow", coach = "Coach", task = "Task", conversation = "Conversation", opportunity = "Opportunity"
+    case workflow = "Workflow", project = "Project", coach = "Coach", task = "Task", conversation = "Conversation", opportunity = "Opportunity"
     var pluralName: String { switch self { case .coach: "Coaches"; case .opportunity: "Opportunities"; default: rawValue + "s" } }
 }
 
@@ -118,6 +118,7 @@ struct DashboardItem: Identifiable, Sendable {
         case .coach: "Copy Coaching Prompt"
         case .task: "Copy Run Prompt"
         case .workflow: status == "ready" ? "Copy Start Prompt" : "Copy Resume Prompt"
+        case .project: status == "ready" ? "Copy Start Prompt" : "Copy Resume Prompt"
         case .conversation: "Copy Resume Prompt"
         case .opportunity: "Copy Evaluation Prompt"
         case nil: nil
@@ -127,6 +128,7 @@ struct DashboardItem: Identifiable, Sendable {
         guard runPromptTitle != nil, let kind else { return nil }
         let action = switch kind {
         case .workflow: status == "ready" ? "Start the workflow." : "Resume the workflow at its next action."
+        case .project: status == "ready" ? "Start the project." : "Resume the project at its current focus. Treat proposals as undecided until the user accepts them."
         case .coach: "Resume the coaching session, preserving unfinished practice."
         case .conversation: "Resume the conversation for one turn."
         case .opportunity: "Evaluate the opportunity. Do not start implementation."

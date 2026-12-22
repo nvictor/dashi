@@ -2,7 +2,7 @@
 
 Your personal dashboard.
 
-Drop a folder to see the status and latest updates across your workflows, coaches, tasks, conversations, and opportunities. Find what needs attention at a glance.
+Drop a folder to see the status and latest updates across your workflows, projects, coaches, tasks, conversations, and opportunities. Find what needs attention at a glance.
 
 ![Dashi dashboard](docs/demo.png)
 
@@ -13,7 +13,7 @@ Drop a folder to see the status and latest updates across your workflows, coache
 - Each item shows its profile symbol, a title, one line with the attention request or next action, and its state or deadline. Cards also show the last activity. Recurring work has a ring that fills as the day, week or month passes.
 - Select an item to see its attention request or next action with a button to copy the main prompt, plus its description, blockers, cadence, dates, progress notes, supporting files and any issues. Arrow keys move between items, Return opens details and Escape closes them.
 - Choose a font, weight and text size in Settings, or press Command-Plus and Command-Minus to change the size.
-- Use a card's copy icon for the same prompt: coaching, running tasks, starting or resuming workflows, resuming conversations, or evaluating opportunities. Finished work offers a status prompt only. Right-click for every available prompt.
+- Use a card's copy icon for the same prompt: coaching, running tasks, starting or resuming workflows and projects, resuming conversations, or evaluating opportunities. Finished work offers a status prompt only. Right-click for every available prompt.
 - Due uses calendar targets in each item's time zone, across all profiles.
 - Cards refresh automatically when files change.
 - Local and read-only. No AI or account required.

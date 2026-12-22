@@ -116,7 +116,7 @@ struct ItemInspector: View {
         }.appFont(.detail)
     }
 
-    private static let openSections = ["current checkpoint", "verified progress"]
+    private static let openSections = ["current focus", "current checkpoint", "verified progress"]
     @ViewBuilder private var stateSections: some View {
         let sections = item.sections.filter { !$0.body.isEmpty }
         let primary = Self.openSections.flatMap { title in sections.filter { $0.title.lowercased() == title } }
