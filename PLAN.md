@@ -1,6 +1,5 @@
 # Plan
 
-- [x] Integrate the new workflow skill format.
 - [ ] Remove the "Install Provisioning Profile" step from `.github/workflows/macos-release.yml`.
 - [ ] Remove the `rm -f .../Dashi.provisionprofile` cleanup line from the release workflow.
 - [ ] Remove the `provisioningProfiles` dictionary from `Dashi/Configuration/ExportOptions.plist` while keeping `signingStyle` set to `manual`.
